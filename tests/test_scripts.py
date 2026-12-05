@@ -1230,15 +1230,16 @@ def test_measure_ranks_files_and_review_scope_leaves_out_tests():
 
 
 def test_render_gives_a_best_guess_the_bots_range_and_a_verdict():
-    assert token_count.bot_range(200_000) == (185_000, 207_400)
+    assert token_count.bot_range(200_000) == (187_400, 207_200)
     under = token_count.render(token_count.Report(150_000, [("src/main/java/A.java", 9000)], 3), "a/b@1234567")
-    assert under.startswith(token_count.COMMENT_MARKER) and "most likely say **146,400** (+53,600 from 200,000)" in under
-    assert "**138,750 and 155,550**: ✅ under" in under and "Counted here: 150,000 tokens in 3" in under
+    assert under.startswith(token_count.COMMENT_MARKER) and "most likely say **147,300** (+52,700 from 200,000)" in under
+    assert "**140,550 and 155,400**: ✅ under" in under and "Counted here: 150,000 tokens in 3" in under
     assert "| `src/main/java/A.java` | 9,000 |" in under
     close = token_count.render(token_count.Report(200_874, [], 95), "Maiz19/reimagined-world-map@7a5f3b7")
-    assert "**196,053** (+3,947 from 200,000)" in close and "⚠️ too close to call" in close
+    assert "**197,258** (+2,742 from 200,000)" in close and "⚠️ too close to call" in close
     over = token_count.render(token_count.Report(219_000, [], 3), "a/b")
-    assert "❌ over" in over and "o200k_base" in over and "35 counts" in over
+    assert "❌ over" in over and "o200k_base" in over and "43 counts it published for 27 plugins" in over
+    assert "calibration, 2026-12-05" in over
 
 
 def test_button_counts_the_chosen_branch_or_the_typed_target(monkeypatch, capsys):

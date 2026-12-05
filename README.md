@@ -279,18 +279,19 @@ reply gives the bot's most likely count, the range it lands in for 8 plugins in 
 close to call), our own count and the ten largest files.
 
 **How it counts, and how sure it is.** The bot's code is not public. Maintainers say only Java counts, comments
-stripped, and nothing in tests (JSON, READMEs and tests never count). Its published counts, 35 of them for 24
+stripped, and nothing in tests (JSON, READMEs and tests never count). Its published counts, 43 of them for 27
 plugins (`.github/token-calibration.json`: every runelite/plugin-hub PR where a maintainer posted "too many tokens"
-up to 2026-10-24), were compared with several methods:
+up to 2026-10-24, then the review bot's own "this plugin has Nk tokens" comments still on PRs up to 2026-12-05),
+were compared with several methods:
 
 | Method | The bot's number ÷ this count |
 |---|---|
-| OpenAI `o200k_base`, every `.java` that is not a test (not in a `test`/`tests` folder, not named `*Test`, `*Tests` or `Test*`), comments stripped (**used**) | median 0.976; 0.925 to 1.037 for 8 in 10; 0.870 to 1.128 overall |
+| OpenAI `o200k_base`, every `.java` that is not a test (not in a `test`/`tests` folder, not named `*Test`, `*Tests` or `Test*`), comments stripped (**used**) | median 0.982; 0.937 to 1.036 for 8 in 10; 0.870 to 1.128 overall |
 | Anthropic `count_tokens`, Claude Opus 4.7 and later (first seven points) | 0.51 to 0.60 |
 | Anthropic `count_tokens`, Claude 4.6 and older (first seven points) | 0.68 to 0.83 |
 
-No method matched to the token and the ratio is not steady, so the reply gives a best guess (×0.976) and the range
-(×0.925 to ×1.037). Java outside `src/` counts (one plugin's `verification/java`), but test-named files there do
+No method matched to the token and the ratio is not steady, so the reply gives a best guess (×0.982) and the range
+(×0.937 to ×1.036). Java outside `src/` counts (one plugin's `verification/java`), but test-named files there do
 not. Counting tests, or keeping comments, is further off.
 Counting needs no Claude and costs nothing.
 
