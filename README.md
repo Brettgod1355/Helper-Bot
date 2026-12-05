@@ -94,6 +94,7 @@ repository. Its secrets stay private, and it holds no Claude key: access comes f
 
 - **Only your own repositories spend your credits.** Anyone can call these public workflows from their own
   repository, but their runs carry their own name as `repository_owner`, so the federation rule refuses them.
+  The token count needs no Claude, so anyone can use that part: see "For other plugin authors" below.
 - **Forks:** a fork belongs to someone else, and a pull request from a fork gets no identity token from GitHub
   (the example PR audit skips them anyway). Only your own branches and the issues on your own repositories reach
   Claude.
@@ -302,6 +303,40 @@ Counting needs no Claude and costs nothing.
   true -R Brettgod1355/Helper-Bot`). Then `/tokens owner/repo@ref` on any Helper-Bot issue replies there.
 - In a plugin repository: copy `examples/tokens.yml` to its `.github/workflows/`, then set `dry_run: false`.
 
+## For other plugin authors: count your own plugin
+
+The token count never calls Claude, so it works for anyone, free, with nothing to set up beyond GitHub. It is an
+estimate of what the Plugin Hub's review bot will say, not that bot's own number (see "How it counts" above).
+
+**Without a fork (simplest).** In your plugin's repository:
+
+1. Copy [`examples/tokens.yml`](examples/tokens.yml) to `.github/workflows/tokens.yml`.
+2. Put your own GitHub username in place of `Brettgod1355` in the three places that say who may run it: the two
+   in `if:` and the one in `owner:`. Leave the `uses:` line pointing at this repository.
+3. Commit it to your default branch.
+
+Then press **Actions > Tokens > Run workflow** (the report is in that run's summary), or comment `/tokens` on an
+issue or pull request. With `dry_run: true` a comment's reply goes to the run's log; set it to `false` to have it
+reply on the issue. On a pull request it counts that pull request's code.
+
+- It runs in your repository, on your Actions minutes (free for public repositories) and with your repository's
+  own token. Nothing is sent to me, and none of my secrets are involved.
+- `@main` follows this repository as it changes. To freeze it, put a commit SHA in place of `main` on the `uses:`
+  line and add `helper_bot_ref: <the same SHA>` under `with:`, so the script is pinned too.
+
+**With a fork.** Fork it, then in your fork:
+
+1. `.github/workflows/tokens-here.yml`: your username in place of `Brettgod1355`, twice.
+2. `.github/workflows/tokens.yml`: your fork in place of `Brettgod1355/Helper-Bot` on the `repository:` line, or it
+   runs this repository's copy of the script.
+3. Enable Actions on the fork, and disable the workflows you do not use. **Hub release watcher is scheduled**: left
+   on, it runs twice an hour.
+4. For replies to `/tokens` comments, set the repository variable `TOKENS_LIVE` to `true`.
+
+**What will not work for you as it is:** the PR audit, the Plugin audit button and the release notes. They reach
+Claude through my federation rule, which accepts only repositories I own. To use them, set up your own (see
+"Reaching Claude" above) and put your IDs in `federation.json`, or add an `ANTHROPIC_API_KEY` secret.
+
 ## Cost
 
 Rough figures at Claude Opus 5.5 prices ($4 per million input tokens, $20 per million output tokens; thinking is
@@ -343,3 +378,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt pytest pyflake
 
 The tests are offline. They build a throwaway git repository with a PR, stub Claude, fake the GitHub objects, and
 run the real Anthropic SDK against a fake HTTP endpoint to check the request it sends.
+
+## License
+
+BSD 2-Clause: see [`LICENSE`](LICENSE).
