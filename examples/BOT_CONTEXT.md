@@ -1,7 +1,6 @@
 # Notes for the bot
 
-Copy to `.github/BOT_CONTEXT.md` in a plugin repository and edit. The PR audit and the issue triager add this
-file to Claude's instructions. The PR audit reads it from the PR's base branch, so a PR cannot change it for its
+Copy to `.github/BOT_CONTEXT.md` in a plugin repository and edit. The PR audit adds this file to Claude's instructions. The PR audit reads it from the PR's base branch, so a PR cannot change it for its
 own review.
 
 ## Known quirks players report

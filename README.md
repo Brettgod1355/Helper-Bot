@@ -1,6 +1,6 @@
 # Helper-Bot
 
-GitHub Actions automation shared by my RuneLite plugins: a PR audit and an issue triager that each plugin
+GitHub Actions automation shared by my RuneLite plugins: a PR audit that each plugin
 repository calls as a reusable workflow, and a scheduled watcher that turns a Plugin Hub update into a GitHub
 release and a Discord announcement.
 
@@ -10,7 +10,6 @@ Everything starts in **dry run**: it prints what it would post and changes nothi
 |---|---|---|
 | PR audit | `.github/workflows/pr-audit.yml` (reusable) | when a plugin repository calls it on a pull request |
 | Plugin audit (here) | `.github/workflows/audit-here.yml` | by hand, owner only: the PR audit's two passes on any public plugin at one commit; one scorecard in the run summary |
-| Issue triage | `.github/workflows/issue-triage.yml` (reusable) | when a plugin repository calls it on a new issue |
 | Hub release watcher | `.github/workflows/hub-release-watcher.yml` | twice an hour (minutes 17 and 47; GitHub may run it later), and by hand |
 | Self test | `.github/workflows/self-test.yml` | on every push and PR here (offline tests, no API calls) |
 | Auth check | `.github/workflows/auth-check.yml` | by hand, and when the sign-in code or `federation.json` changes: signs in to Claude by federation and lists models, free |
@@ -77,13 +76,7 @@ Add these under **Settings > Secrets and variables > Actions**.
 
 ### In each plugin repository
 
-| Name | Kind | What it is |
-|---|---|---|
-| `BOT_APP_CLIENT_ID` | Variable | Optional. Your helper bot's GitHub App Client ID (see "The helper bot's own account" below). |
-| `BOT_APP_PRIVATE_KEY` | Secret | Optional. That app's private key: the whole `.pem` file's text. |
-
-The PR audit posts with the run's own `GITHUB_TOKEN`, as `github-actions[bot]`. The issue triager does too until
-you give it its own account.
+None. The PR audit posts with the run's own `GITHUB_TOKEN`, as `github-actions[bot]`.
 
 ## Visibility
 
@@ -96,26 +89,20 @@ repository. Its secrets stay private, and it holds no Claude key: access comes f
   repository, but their runs carry their own name as `repository_owner`, so the federation rule refuses them.
   The token count needs no Claude, so anyone can use that part: see "For other plugin authors" below.
 - **Forks:** a fork belongs to someone else, and a pull request from a fork gets no identity token from GitHub
-  (the example PR audit skips them anyway). Only your own branches and the issues on your own repositories reach
-  Claude.
+  (the example PR audit skips them anyway). Only your own branches reach Claude.
 - **Each repository gets only its own context.** The workflows check out the repository that called them and read
   its own `.github/BOT_CONTEXT.md` and `CLAUDE.md`; nothing from another plugin is ever sent. Each repository's
-  caller also sets its own inputs (dry run, which audits, `maintainer`, `bug_tip`, the daily limit).
-- **Private repositories pay for Actions minutes** (public ones do not). Issue triage is for public plugins, where
-  players open issues; private ones only need the PR audit.
+  caller also sets its own inputs (dry run, which audits).
+- **Private repositories pay for Actions minutes** (public ones do not).
 
 ## Adding it to a plugin repository
 
 From the PC, per repository:
 
-1. Copy `examples/pr-audit.yml` (every plugin) and `examples/issue-triage.yml` (public plugins) into its
-   `.github/workflows/`, and optionally `examples/BOT_CONTEXT.md` to `.github/BOT_CONTEXT.md`. Commit them the way
-   that repository takes changes.
-2. Nothing for Claude: the federation rule already covers every repository you own. For the bot's own account,
-   `gh variable set BOT_APP_CLIENT_ID -R Brettgod1355/<repo>` and
-   `gh secret set BOT_APP_PRIVATE_KEY -R Brettgod1355/<repo> < your-app.private-key.pem`, and install the app on
-   that repository.
-3. Test in dry run (open a test PR; run "Issue triage" by hand on an issue), then set `dry_run: false`.
+1. Copy `examples/pr-audit.yml` into its `.github/workflows/`, and optionally `examples/BOT_CONTEXT.md` to
+   `.github/BOT_CONTEXT.md`. Commit them the way that repository takes changes.
+2. Nothing for Claude: the federation rule already covers every repository you own.
+3. Test in dry run (open a test PR), then set `dry_run: false`.
 
 ## PR audit
 
@@ -175,51 +162,6 @@ that commit: there is no pull request and no diff, so every file under `src/main
   another author's, so they are not read. The workflow has read-only permissions.
 - **Cost:** two high-effort requests that each carry the whole plugin (the stress test may also write up to 64k
   tokens). Untick either pass to run just one.
-
-## Issue triage
-
-Inputs: `issue_number` (defaults to the event's issue), `dry_run` (default true), `maintainer` (how the bot names
-you, e.g. `BrettG`), `max_issues_per_day` (default 10), `bug_tip` (optional Markdown added to bug replies),
-`app_client_id` (your bot's GitHub App), `model`.
-
-**A new issue.** Claude reads it against the plugin's whole `src/main/java`, its `README.md` and the maintainer's
-notes (`.github/BOT_CONTEXT.md`, `CLAUDE.md`), decides what it really is, replies, and gives it one label:
-
-| Label | When | The reply |
-|---|---|---|
-| `setting` | An existing setting or a known quirk explains it | "This looks like a setting rather than a bug": the section, the setting and what to choose, by the names players see |
-| `bug` | The plugin seems to do something wrong | Thanks, what it understood, and what is missing (version, steps, a screenshot) |
-| `enhancement` | A request for something new | Thanks, and the idea in a sentence; never a promise |
-| `question` | Anything else | An answer if the code or README has one |
-
-A wrong label from the issue form (say `bug` on what is a setting) is swapped; labels the bot does not manage are
-left alone. A `setting` answer is followed by **"Did this fix it? Please reply here and let us know whether it
-worked."** A `bug` answer is followed by `bug_tip`, if you set one. Every reply ends with a footer such as *"🤖 I'm
-BrettG's helper bot, so I can be wrong."* Issues you open yourself are skipped (run it by hand to test on one). It
-never answers an issue twice, never closes one on its own judgment, and answers at most `max_issues_per_day` new
-issues in any 24 hours, so a burst of spam cannot run through your credits; the rest simply wait for you.
-
-**Did the setting fix it?** Only for issues labeled `setting`, and only from the person who opened the issue:
-
-- They **reply** that it worked (seen within a minute): the bot thanks them and closes the issue as completed.
-- They reply that it didn't: the bot puts `bug` back, adds `needs-maintainer`, and says you will take a look.
-- No reply: nothing happens. Reactions are not read (GitHub cannot start a workflow on one), which is why the
-  answer asks for a reply.
-
-The `setting` and `needs-maintainer` labels are created the first time they are needed.
-
-### The helper bot's own account
-
-Without it, replies come from `github-actions[bot]`. With a GitHub App they come from your bot, with its name, a
-"bot" badge and its own avatar, the way `runelite-github-app` answers on the Plugin Hub.
-
-1. GitHub > Settings > Developer settings > GitHub Apps > **New GitHub App**. Name it (unique on GitHub, at most 34
-   characters), any homepage URL, untick Webhook **Active**, and under Repository permissions set **Issues: Read
-   and write**. "Only on this account".
-2. On the app's page: copy the **Client ID**, then **Generate a private key** (a `.pem` file downloads).
-3. **Install App** on the plugin repositories it should answer in.
-4. In each of those repositories: variable `BOT_APP_CLIENT_ID` = the Client ID, secret `BOT_APP_PRIVATE_KEY` = the
-   `.pem` file's text. The example caller already passes both.
 
 ## Hub release watcher
 
@@ -346,8 +288,6 @@ billed as output); the run log prints the real token counts of every request.
 |---|---|---|
 | Hub compliance | diff + changed files, ~10-30k tokens, high effort | $0.10-0.40 |
 | Deep stress test | whole `src/main/java`, ~50-150k tokens, high effort | $0.40-1.50 |
-| Issue triage | the plugin's whole source + README, ~20-60k tokens, medium effort | $0.15-0.40 |
-| Follow-up reply | the bot's answer + the player's reply, low effort | about $0.01 |
 | Release notes | commits + diff since the last release, medium effort | $0.15-0.80 |
 | Watcher with nothing new | Plugin Hub file and one GitHub API call per plugin | $0 |
 
@@ -361,7 +301,7 @@ Everything defaults to `claude-opus-5-5` and can be switched with the `model` in
 variable.
 
 - Thinking is always on with Claude Opus 5.5; how much it thinks is set by effort: **high** for both PR audits,
-  **medium** for issue triage and release notes.
+  **medium** for release notes.
 - **Server-side fallback is on** (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`). If Claude's
   safety classifiers decline a request (an audit that hunts for bugs can occasionally trip one), the API re-runs it
   on the model Anthropic recommends for that kind of decline, in the same call, and only that model's answer is

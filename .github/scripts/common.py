@@ -25,9 +25,6 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # (ask_claude).
 MAX_PROMPT_CHARS = 2_400_000
 
-# Directories that are never part of the plugin's own source.
-SKIP_DIRS = {".git", ".helper-bot", "build", ".gradle", "out", "node_modules", ".idea"}
-
 # Workload identity federation: the IDs from the Claude Console, kept at the root of Helper-Bot so every plugin
 # repository uses the same ones. They are identifiers, not secrets: without a GitHub token that matches the rule
 # they let nobody in. Each can be overridden by the environment variable of the same meaning.
@@ -222,13 +219,6 @@ def extract_json(text: str) -> dict | None:
         if isinstance(value, dict):
             return value
     return None
-
-
-def iter_repo_files(root: Path, pattern: str):
-    """Files under root matching a glob, skipping build output and the Helper-Bot checkout."""
-    for path in sorted(root.rglob(pattern)):
-        if path.is_file() and not any(part in SKIP_DIRS for part in path.relative_to(root).parts):
-            yield path
 
 
 def read_text(path: Path) -> str:
