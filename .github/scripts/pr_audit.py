@@ -459,7 +459,7 @@ def count_tokens(result: dict, root: Path, head: str) -> dict:
     for rel in sorted(n for n in names if n.endswith(".java")):
         text = common.git_show(head, rel, cwd=root)
         if text is not None:
-            files.append(token_count.JavaFile(rel, token_count.strip_java_comments(text), text))
+            files.append(token_count.JavaFile(rel, token_count.counted_text(text), text))
     report = token_count.measure(token_count.tiktoken_counter(), token_count.review_scope(files))
     body = token_count.render(report, head[:7]).replace(token_count.COMMENT_MARKER, "").strip()
     result.update(head_sha=head, section=body, tokens=report.total)

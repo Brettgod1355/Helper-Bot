@@ -286,12 +286,14 @@ were compared with several methods:
 
 | Method | The bot's number ÷ this count |
 |---|---|
-| OpenAI `o200k_base`, every `.java` that is not a test (not in a `test`/`tests` folder, not named `*Test`, `*Tests` or `Test*`), comments stripped (**used**) | median 0.982; 0.937 to 1.036 for 8 in 10; 0.870 to 1.128 overall |
+| OpenAI `o200k_base`, every `.java` that is not a test (not in a `test`/`tests` folder, not named `*Test`, `*Tests` or `Test*`), comments stripped, **every line's indentation and the blank lines removed** (**used**) | median 1.115; 1.058 to 1.133 for 8 in 10; 0.989 to 1.150 overall; 1.107 to 1.119 on the five points whose commit the bot names |
+| The same with indentation and blank lines kept (used until 2026-12-05) | median 0.982; 0.937 to 1.036 for 8 in 10; 0.870 to 1.128 overall |
 | Anthropic `count_tokens`, Claude Opus 4.7 and later (first seven points) | 0.51 to 0.60 |
 | Anthropic `count_tokens`, Claude 4.6 and older (first seven points) | 0.68 to 0.83 |
 
-No method matched to the token and the ratio is not steady, so the reply gives a best guess (×0.982) and the range
-(×0.937 to ×1.036). Java outside `src/` counts (one plugin's `verification/java`), but test-named files there do
+No method matched to the token and the ratio is not steady, so the reply gives a best guess (×1.115) and the range
+(×1.058 to ×1.133). The bot's number does not follow a plugin's indentation, which is why the count removes it:
+the best guess is then within 2% for 29 of the 43 points, against 21 with indentation kept. Java outside `src/` counts (one plugin's `verification/java`), but test-named files there do
 not. Counting tests, or keeping comments, is further off.
 Counting needs no Claude and costs nothing.
 

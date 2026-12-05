@@ -1158,7 +1158,17 @@ def test_java_files_cover_the_whole_checkout_but_git(tmp_path):
         (tmp_path / rel).write_text("class X {} // c")
     files = token_count.java_files(tmp_path)
     assert [f.path for f in files] == ["src/main/java/a/B.java", "src/test/java/a/BTest.java", "verification/java/V.java"]
-    assert files[0].text == "class X {} " and files[0].original == "class X {} // c"
+    assert files[0].text == "class X {}" and files[0].original == "class X {} // c"
+
+
+def test_counted_text_ignores_indentation_and_blank_lines():
+    # The Hub bot's number does not move with a plugin's indentation (calibration, 2026-12-05): runeskate changed
+    # tabs to spaces between two counts and only our old count moved.
+    tabs = "class A {\n\tint x;\n\n\t/* gone */\n\tvoid f() {\n\t\treturn;   \n\t}\n}\n"
+    spaces = tabs.replace("\t", "    ")
+    assert token_count.counted_text(tabs) == token_count.counted_text(spaces)
+    assert token_count.counted_text(tabs) == "class A {\nint x;\nvoid f() {\nreturn;\n}\n}"
+    assert token_count.flatten('  String s = "a   b";  ') == 'String s = "a   b";'  # inside a line nothing changes
 
 
 def test_is_test_by_folder_or_name():
@@ -1230,13 +1240,14 @@ def test_measure_ranks_files_and_review_scope_leaves_out_tests():
 
 
 def test_render_gives_a_best_guess_the_bots_range_and_a_verdict():
-    assert token_count.bot_range(200_000) == (187_400, 207_200)
+    assert token_count.bot_range(200_000) == (211_600, 226_600)
     under = token_count.render(token_count.Report(150_000, [("src/main/java/A.java", 9000)], 3), "a/b@1234567")
-    assert under.startswith(token_count.COMMENT_MARKER) and "most likely say **147,300** (+52,700 from 200,000)" in under
-    assert "**140,550 and 155,400**: ✅ under" in under and "Counted here: 150,000 tokens in 3" in under
+    assert under.startswith(token_count.COMMENT_MARKER) and "most likely say **167,250** (+32,750 from 200,000)" in under
+    assert "**158,700 and 169,950**: ✅ under" in under and "Counted here: 150,000 tokens in 3" in under
+    assert "indentation and blank lines stripped; the bot's number runs about 11% above this count" in under
     assert "| `src/main/java/A.java` | 9,000 |" in under
-    close = token_count.render(token_count.Report(200_874, [], 95), "Maiz19/reimagined-world-map@7a5f3b7")
-    assert "**197,258** (+2,742 from 200,000)" in close and "⚠️ too close to call" in close
+    close = token_count.render(token_count.Report(178_000, [], 95), "Maiz19/reimagined-world-map@7a5f3b7")
+    assert "**198,470** (+1,530 from 200,000)" in close and "⚠️ too close to call" in close
     over = token_count.render(token_count.Report(219_000, [], 3), "a/b")
     assert "❌ over" in over and "o200k_base" in over and "43 counts it published for 27 plugins" in over
     assert "calibration, 2026-12-05" in over

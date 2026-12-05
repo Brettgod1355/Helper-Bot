@@ -8,11 +8,16 @@ published for 24 plugins, and refit on 2026-12-05 against 43 for 27 (`.github/to
 - Anthropic's count_tokens does not reproduce them: the bot's number is 0.51-0.60 of it (Claude Opus 4.7 and later)
   or 0.68-0.83 (Claude 4.6 and older), varying by plugin.
 - OpenAI's o200k_base tokenizer over every .java that is not a test (not in a test folder, not named like a test),
-  comments stripped, comes closest: the bot's number is a median 0.982 of it, 0.937-1.036 for 8 points in 10
-  (2026-10-24: 0.976, 0.925-1.037).
-  No method matched to the token.
+  comments stripped, came closest: the bot's number was a median 0.982 of it, 0.937-1.036 for 8 points in 10.
+- The bot's number does not follow a plugin's indentation (2026-12-05, twenty counting rules tried on the 43
+  points): with every line's indentation and the blank lines removed as well, its number is a median 1.115 of the
+  count, 1.058-1.133 for 8 in 10, and 1.107-1.119 on the five points whose commit the bot itself names. The best
+  guess is then within 2% for 29 of 43 points (21 before); runeskate's two 13% misses, on commits that changed tabs
+  to spaces, become 1.3%. Re-indenting like a formatter, collapsing all whitespace, other tokenizers, Java lexemes
+  and character counts all fit worse. No method matched to the token.
 
-So the count here is o200k_base (free, offline, no API), reported with a best guess and the range the bot gives.
+So the count here is o200k_base (free, offline, no API) over that flattened text, reported with a best guess and
+the range the bot gives.
 
     token_count.py count <dir>               print the report for a checked-out plugin
     token_count.py comment                   the /tokens comment command (issue_comment event; see README)
@@ -38,11 +43,12 @@ import common  # noqa: E402
 LIMIT = 200_000
 COMMENT_MARKER = "<!-- helper-bot:tokens -->"
 ENCODING = "o200k_base"
-# The Hub bot's published count divided by ours over 43 calibration points for 27 plugins (refit 2026-12-05,
-# 35 points then 0.976 and 0.925-1.037): the median, and the 10th to 90th percentile. The extremes (0.870 and 1.128)
-# are on PRs pushed several times around the count. Lite-Utilities (17x) stays out as unexplained.
-BOT_MEDIAN = 0.982
-BOT_RATIO = (0.937, 1.036)
+# The Hub bot's published count divided by ours over 43 calibration points for 27 plugins (2026-12-05): the median,
+# and the 10th to 90th percentile. Ours is the flattened count (see `flatten`), so the bot's runs about 11% above
+# it. The extremes (0.989 and 1.150) are on PRs pushed several times around the count. Lite-Utilities (17x) stays
+# out as unexplained.
+BOT_MEDIAN = 1.115
+BOT_RATIO = (1.058, 1.133)
 CALIBRATION = "43 counts it published for 27 plugins"
 CALIBRATED = "2026-12-05"
 TARGET = re.compile(r"^(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:@(?P<ref>[A-Za-z0-9_./-]+))?$")
@@ -99,6 +105,19 @@ def strip_java_comments(source: str) -> str:
     return "".join(out)
 
 
+def flatten(text: str) -> str:
+    """Every line without its indentation or trailing space, blank lines dropped.
+
+    The Hub bot's count does not move with a plugin's indentation, so neither does ours (calibration, 2026-12-05).
+    """
+    return "\n".join(line.strip() for line in text.split("\n") if line.strip())
+
+
+def counted_text(source: str) -> str:
+    """What is counted of a Java file: comments stripped, then flattened."""
+    return flatten(strip_java_comments(source))
+
+
 def collapse_whitespace(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
@@ -106,7 +125,7 @@ def collapse_whitespace(text: str) -> str:
 @dataclass
 class JavaFile:
     path: str
-    text: str           # comments stripped
+    text: str           # what is counted: comments stripped, flattened
     original: str = ""  # as committed
 
 
@@ -119,7 +138,7 @@ def java_files(root: Path, under: str = "") -> list[JavaFile]:
         if rel.startswith(".git/"):
             continue
         original = path.read_text(encoding="utf-8", errors="replace")
-        files.append(JavaFile(rel, strip_java_comments(original), original))
+        files.append(JavaFile(rel, counted_text(original), original))
     return files
 
 
@@ -194,8 +213,8 @@ def render(report: Report, target: str) -> str:
         f"The Plugin Hub's review bot would most likely say **{guess:,}** ({LIMIT - guess:+,} from 200,000), "
         f"and for 8 plugins in 10 it lands between **{low:,} and {high:,}**: {verdict}.",
         "",
-        f"Counted here: {report.total:,} tokens in {report.file_count} `.java` files that are not tests, comments "
-        "stripped.",
+        f"Counted here: {report.total:,} tokens in {report.file_count} `.java` files that are not tests, with comments, "
+        "indentation and blank lines stripped; the bot's number runs about 11% above this count.",
     ]
     if report.files:
         lines += ["", "| Largest files | Tokens |", "|---|---:|"]
@@ -319,6 +338,8 @@ SCOPES = {
     "non-test (used)": lambda files: "\n".join(f.text for f in review_scope(files)),
     "src incl. tests": lambda files: "\n".join(f.text for f in files if f.path.startswith("src/")),
     "main-only": lambda files: "\n".join(f.text for f in files if f.path.startswith("src/main/java/")),
+    "non-test, indentation and blank lines kept (used until 2026-12-05)": lambda files: "\n".join(
+        strip_java_comments(f.original) for f in review_scope(files)),
     "non-test, comments kept": lambda files: "\n".join(f.original for f in review_scope(files)),
     "non-test, whitespace collapsed": lambda files: collapse_whitespace(
         "\n".join(f.text for f in review_scope(files))),
