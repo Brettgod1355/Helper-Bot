@@ -21,6 +21,8 @@ def cacheVersion = providers.gradleProperty('runeLiteCacheVersion').getOrElse('l
 
 dependencies {
 	implementation "net.runelite:cache:${cacheVersion}"
+	// the report is written with Gson, which the cache library brings at run time only
+	implementation 'com.google.code.gson:gson:2.8.5'
 	runtimeOnly 'org.slf4j:slf4j-simple:1.7.36'
 }
 
