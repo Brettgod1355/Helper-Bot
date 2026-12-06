@@ -75,6 +75,7 @@ Add these under **Settings > Secrets and variables > Actions**.
 | `RELEASE_TAGGER_NAME`, `RELEASE_TAGGER_EMAIL` | Variables | Optional. The tagger written into the annotated `v<version>` tag, e.g. your GitHub no-reply address. Without them GitHub uses the token's owner. |
 | `CLAUDE_MODEL` | Variable | Optional. Overrides the watcher's model (default `claude-opus-5-5`). |
 | `GAME_WATCH_WEBHOOK_URL` | Secret | The Discord webhook of the channel the game watch posts to, made the same way as the one above, in that channel. Without it nothing is posted. |
+| `GAME_WATCH_PING_USER_ID` | Variable | Optional. Your Discord user id (Settings > Advanced > Developer Mode, then right-click your name > Copy User ID). The first message of each game watch alert (an update, new wiki spawns, a failure) then starts with your mention and pings you; the picture messages after it do not. Without it nobody is pinged, and nobody else ever is. |
 | `GAME_WATCH_LIVE` | Variable | `true` lets the **scheduled** game watch post. Leave unset while testing: scheduled runs then write what they would have posted to the run's summary. |
 
 ### In each plugin repository

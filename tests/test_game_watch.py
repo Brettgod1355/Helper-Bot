@@ -62,6 +62,7 @@ def folders(monkeypatch, tmp_path):
     monkeypatch.setenv("GAME_WATCH_WORK", str(tmp_path / "work"))
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "outputs.txt"))
     monkeypatch.delenv("GAME_WATCH_WEBHOOK_URL", raising=False)
+    monkeypatch.delenv("GAME_WATCH_PING_USER_ID", raising=False)
     monkeypatch.delenv("DRY_RUN", raising=False)
     return tmp_path
 
@@ -204,6 +205,41 @@ def test_a_dry_run_posts_nothing_and_a_live_run_posts_each_message_with_no_menti
     assert with_file["files"]["files[0]"][0] == "area-01.png"
 
 
+def test_only_the_first_message_of_an_alert_pings_and_only_the_one_user_named(folders, monkeypatch, tmp_path):
+    update = game_watch.update_messages(RESULT, CACHES[2], CACHES[0], tmp_path)
+    assert [m.ping for m in update] == [True] + [False] * (len(update) - 1)
+    wiki = game_watch.wiki_messages(["Bench"], {}, {"Bench": ["9,9,0"]}, None)
+    assert [m.ping for m in wiki] == [True] + [False] * (len(wiki) - 1)
+    assert all(len(m.content) <= game_watch.DISCORD_LIMIT - game_watch.ROOM_FOR_PING for m in update + wiki)
+
+    sent = []
+    monkeypatch.setattr(game_watch.requests, "post", lambda url, **kw: sent.append(kw) or SimpleNamespace(
+        status_code=204, text="", json=lambda: {}))
+    first = game_watch.Message("# Game update @everyone", ping=True)
+    # no id set: nobody is pinged
+    game_watch.post("https://discord.test/hook", first)
+    assert sent[-1]["json"] == {"content": "# Game update @everyone", "allowed_mentions": {"parse": []}}
+    # an id that is not a number is no id
+    monkeypatch.setenv("GAME_WATCH_PING_USER_ID", "everyone")
+    game_watch.post("https://discord.test/hook", first)
+    assert sent[-1]["json"]["allowed_mentions"] == {"parse": []} and "<@" not in sent[-1]["json"]["content"]
+    monkeypatch.setenv("GAME_WATCH_PING_USER_ID", "261722719740100608")
+    game_watch.post("https://discord.test/hook", first)
+    assert sent[-1]["json"] == {"content": "<@261722719740100608>\n# Game update @everyone",
+                                "allowed_mentions": {"parse": [], "users": ["261722719740100608"]}}
+    game_watch.post("https://discord.test/hook", game_watch.Message("### Area 1"))
+    assert sent[-1]["json"] == {"content": "### Area 1", "allowed_mentions": {"parse": []}}
+    long = game_watch.Message("x" * (game_watch.DISCORD_LIMIT - game_watch.ROOM_FOR_PING), ping=True)
+    game_watch.post("https://discord.test/hook", long)
+    assert len(sent[-1]["json"]["content"]) <= game_watch.DISCORD_LIMIT
+
+
+def test_a_failure_alert_pings_too(folders, monkeypatch, capsys):
+    monkeypatch.setenv("GAME_WATCH_PING_USER_ID", "261722719740100608")
+    game_watch.failed()
+    assert "[pings the owner]" in capsys.readouterr().out
+
+
 def test_a_rate_limited_post_waits_and_tries_again_and_a_refused_one_is_an_error(monkeypatch):
     answers = [SimpleNamespace(status_code=429, text="slow down", json=lambda: {"retry_after": 0.1}),
                SimpleNamespace(status_code=204, text="", json=lambda: {})]
@@ -341,6 +377,7 @@ def test_the_workflow_stays_dry_until_it_is_switched_on_and_alerts_when_a_step_f
     assert "vars.GAME_WATCH_LIVE != 'true'" in text
     assert "GAME_WATCH_WEBHOOK_URL: ${{ secrets.GAME_WATCH_WEBHOOK_URL }}" in text
     assert "if: failure()" in text and "game_watch.py failed" in text
+    assert "GAME_WATCH_PING_USER_ID: ${{ vars.GAME_WATCH_PING_USER_ID }}" in text
     assert "contents: read" in text and "write" not in text.split("jobs:")[0]
     # the wiki is read once a day, never by the hourly check
     assert text.count("game_watch.py wiki") == 1 and '"41 9 * * *"' in text

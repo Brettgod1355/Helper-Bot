@@ -39,6 +39,7 @@ env:
   DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || github.event_name != 'workflow_dispatch' && vars.GAME_WATCH_LIVE != 'true' }}
   MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.what || github.event.schedule == '41 9 * * *' && 'wiki' || 'update' }}
   GAME_WATCH_WEBHOOK_URL: ${{ secrets.GAME_WATCH_WEBHOOK_URL }}
+  GAME_WATCH_PING_USER_ID: ${{ vars.GAME_WATCH_PING_USER_ID }}
   GAME_WATCH_STATE: .game-watch-state
   GAME_WATCH_WORK: game-watch-work
 

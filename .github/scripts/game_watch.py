@@ -18,6 +18,8 @@ Run as `python game_watch.py <step>`:
 
 Environment:
     GAME_WATCH_WEBHOOK_URL  the Discord webhook of the channel the alerts go to; nothing is posted without it
+    GAME_WATCH_PING_USER_ID a Discord user id: the first message of each alert starts with that user's mention
+                            and pings them; no one is pinged without it, and no one else ever is
     DRY_RUN                 "true" prints the messages and posts nothing (default)
     GAME_WATCH_STATE        folder that is kept between runs (the last cache reported, the last wiki reading)
     GAME_WATCH_WORK         folder for downloads and the tool's output (default: game-watch-work)
@@ -52,6 +54,8 @@ MAP_SPAWNS = "https://raw.githubusercontent.com/Brettgod1355/Advanced-Map/main/s
 # The wiki asks every tool for a descriptive User-Agent with a way to reach its owner.
 USER_AGENT = "Helper-Bot game watch (https://github.com/Brettgod1355/Helper-Bot; Discord: brett_g)"
 DISCORD_LIMIT = 2000
+# Text is packed this much under the limit, so the first message of an alert has room for the owner's mention.
+ROOM_FOR_PING = 30
 # How many rows of one kind a message lists before the rest is left to the attached report, which has them all.
 MAX_ROWS = 40
 WIKI_PAGE_ROWS = 5000
@@ -70,6 +74,8 @@ class Message:
 
     content: str
     file: Path | None = None
+    # the first message of an alert: it starts with the owner's mention when GAME_WATCH_PING_USER_ID is set
+    ping: bool = False
 
 
 def state_dir() -> Path:
@@ -133,7 +139,7 @@ def check() -> None:
     if last is None:
         write_json(state_file, {"id": newest["id"], "timestamp": newest["timestamp"]})
         print(f"First run: watching from {cache_label(newest)}.")
-        deliver([Message(f"👀 Game watch is on. Watching for game updates after {cache_label(newest)}.")])
+        deliver([Message(f"👀 Game watch is on. Watching for game updates after {cache_label(newest)}.", ping=True)])
         common.set_output("new", "false")
         return
     if newest["id"] == last or newest["timestamp"] <= state.get("timestamp", ""):
@@ -298,19 +304,20 @@ def area_text(picture: dict, regions: dict[int, dict], total: int) -> str:
 
 def pack(blocks: list[str]) -> list[str]:
     """Blocks of text joined into as few messages as fit Discord's limit; a block too long is cut at its lines."""
+    limit = DISCORD_LIMIT - ROOM_FOR_PING
     out: list[str] = []
     current = ""
     for block in blocks:
-        while len(block) > DISCORD_LIMIT:
-            cut = block.rfind("\n", 0, DISCORD_LIMIT)
-            cut = cut if cut > 0 else DISCORD_LIMIT
+        while len(block) > limit:
+            cut = block.rfind("\n", 0, limit)
+            cut = cut if cut > 0 else limit
             if current:
                 out.append(current)
                 current = ""
             out.append(block[:cut])
             block = block[cut:].lstrip("\n")
         candidate = f"{current}\n{block}" if current else block
-        if len(candidate) <= DISCORD_LIMIT:
+        if len(candidate) <= limit:
             current = candidate
         else:
             out.append(current)
@@ -335,6 +342,7 @@ def update_messages(result: dict, old: dict, new: dict, out: Path) -> list[Messa
         head.append("No map region changed.")
     texts = pack(["\n".join(head)] + ["\n".join([title] + rows) for title, rows in parts])
     messages = [Message(text) for text in texts]
+    messages[0].ping = True
     messages[-1].file = out / "report.json"
     for picture in pictures:
         file = out / picture["file"] if picture.get("file") else None
@@ -345,8 +353,19 @@ def update_messages(result: dict, old: dict, new: dict, out: Path) -> list[Messa
 # ----------------------------------------------------------------------------------------------------- Discord
 
 
+def ping_user() -> str:
+    """The Discord user id to ping, or "" for none: digits only, so nothing else can be slipped into a mention."""
+    user = os.environ.get("GAME_WATCH_PING_USER_ID", "").strip()
+    return user if user.isdigit() else ""
+
+
 def post(webhook_url: str, message: Message) -> None:
-    payload = {"content": message.content, "allowed_mentions": {"parse": []}}
+    # Nothing in the text can ping: only the one user named in GAME_WATCH_PING_USER_ID, and only on a first message.
+    payload: dict = {"content": message.content, "allowed_mentions": {"parse": []}}
+    user = ping_user()
+    if message.ping and user:
+        payload = {"content": f"<@{user}>\n{message.content}"[:DISCORD_LIMIT],
+                   "allowed_mentions": {"parse": [], "users": [user]}}
     for attempt in range(4):
         if message.file is not None:
             with open(message.file, "rb") as fh:
@@ -373,6 +392,8 @@ def deliver(messages: list[Message]) -> None:
         summary = [f"### Game watch, not posted ({why})"]
         for message in messages:
             attached = f"\n[file: {message.file.name}]" if message.file else ""
+            if message.ping and ping_user():
+                attached += "\n[pings the owner]"
             print("-" * 60 + "\n" + message.content + attached)
             summary.append(message.content + attached)
         common.write_step_summary("\n\n".join(summary))
@@ -519,7 +540,9 @@ def wiki_messages(new_pages: list[str], more: dict[str, list[str]], after: dict[
         unsorted = len(set(new_pages) | set(more)) > WIKI_KIND_MAX
         title = "## 🪑 Other: NPCs and scenery" + (", and what was not sorted" if unsorted else "")
         blocks.append("\n".join([f"{title} ({len(rows[''])})"] + listed(rows[""], rest)))
-    return [Message(text) for text in pack(blocks)]
+    messages = [Message(text) for text in pack(blocks)]
+    messages[0].ping = True
+    return messages
 
 
 def wiki() -> None:
@@ -568,7 +591,7 @@ def failed() -> None:
     if run_url():
         lines.append(f"Run: <{run_url()}>")
     lines.append("Nothing was marked as reported, so the next run tries again.")
-    deliver([Message("\n".join(lines)[:DISCORD_LIMIT])])
+    deliver([Message("\n".join(lines)[:DISCORD_LIMIT - ROOM_FOR_PING], ping=True)])
 
 
 STEPS = {"check": check, "report": report, "wiki": wiki, "failed": failed}
