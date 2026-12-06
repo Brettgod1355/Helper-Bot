@@ -11,6 +11,7 @@ Everything starts in **dry run**: it prints what it would post and changes nothi
 | PR audit | `.github/workflows/pr-audit.yml` (reusable) | when a plugin repository calls it on a pull request |
 | Plugin audit (here) | `.github/workflows/audit-here.yml` | by hand, owner only: the PR audit's two passes on any public plugin at one commit; one scorecard in the run summary |
 | Hub release watcher | `.github/workflows/hub-release-watcher.yml` | twice an hour (minutes 17 and 47; GitHub may run it later), and by hand |
+| Game watch | `.github/workflows/game-watch.yml` | every hour (minute 23) for a new game update, once a day for the OSRS Wiki's spawn table, and by hand: what a game update changed that a map shows, to Discord, free |
 | Self test | `.github/workflows/self-test.yml` | on every push and PR here (offline tests, no API calls) |
 | Auth check | `.github/workflows/auth-check.yml` | by hand, and when the sign-in code or `federation.json` changes: signs in to Claude by federation and lists models, free |
 | Tokens | `.github/workflows/tokens.yml` (reusable), `tokens-here.yml` | your `/tokens` comment: a plugin's token count against the Hub review bot's 200k limit, free |
@@ -73,6 +74,8 @@ Add these under **Settings > Secrets and variables > Actions**.
 | `HUB_WATCHER_LIVE` | Variable | `true` lets the **scheduled** watcher publish. Leave unset while testing: scheduled runs then only log that the pin moved and spend no Claude tokens. |
 | `RELEASE_TAGGER_NAME`, `RELEASE_TAGGER_EMAIL` | Variables | Optional. The tagger written into the annotated `v<version>` tag, e.g. your GitHub no-reply address. Without them GitHub uses the token's owner. |
 | `CLAUDE_MODEL` | Variable | Optional. Overrides the watcher's model (default `claude-opus-5-5`). |
+| `GAME_WATCH_WEBHOOK_URL` | Secret | The Discord webhook of the channel the game watch posts to, made the same way as the one above, in that channel. Without it nothing is posted. |
+| `GAME_WATCH_LIVE` | Variable | `true` lets the **scheduled** game watch post. Leave unset while testing: scheduled runs then write what they would have posted to the run's summary. |
 
 ### In each plugin repository
 
@@ -207,6 +210,49 @@ only once the `HUB_WATCHER_LIVE` variable is `true`.
 GitHub pauses scheduled workflows in a public repository after 60 days without commits; re-enable it under
 Actions if that happens.
 
+## Game watch
+
+For a map plugin: tells you in a Discord channel what a game update changed, so you can check it against your map.
+It needs no game client and no Claude, so it costs nothing.
+
+**The game's files, every hour.** [OpenRS2's archive](https://archive.openrs2.org) holds every Old School
+RuneScape cache. When a newer one appears than the last one reported, the two are downloaded and compared by the
+Java tool in `tools/game-watch` (RuneLite's cache library reads them), and the channel gets:
+
+- new monsters with their combat level, other new NPCs, new items and new objects, each with its ids, and any
+  whose name or level changed;
+- map icons and place names that came or went, each with its tile ("Docking point at 2755, 3969");
+- every map region whose data changed, grouped into areas, each with a **before and after picture** side by side
+  (a red frame round what differs), its tiles, how many objects came and went, how much ground changed, on which
+  floors, and the names of what was added and removed;
+- `report.json` attached to the first message, with everything in full. A list longer than 40 rows says how many
+  it leaves to that file.
+
+**The OSRS Wiki, once a day.** Where a monster or an item on the ground *is*, the game's files do not say: the
+server decides. The wiki's spawn table (`locline`) does, some hours or days after an update. Its rows are
+compared with the last reading and the new pages and new tiles are posted: monsters first, then items on the
+ground, then the rest (NPCs and scenery). A monster or item that is not in Advanced Map's own spawn list is
+marked. This is three requests a day, a second and a half apart, plus two for every 40 new pages to sort them.
+
+**When something fails**, a step of the run posts `⚠️ Game watch failed` to the same channel with the step, the
+error and a link to the run. A part of the cache the library cannot read yet (a game update can change the
+format before RuneLite follows) is named in the report under "Parts that could not be read"; the rest is still
+told. Nothing is marked as reported until it has been posted, so the next run tries again.
+
+Setup:
+
+1. In Discord, on the channel the alerts go to: Edit Channel > Integrations > Webhooks > New Webhook > Copy
+   Webhook URL. Add it here as the secret `GAME_WATCH_WEBHOOK_URL`.
+2. **Actions > Game watch > Run workflow** with `dry_run` ticked and two cache ids from the archive (for example
+   `old_id` 2772 and `new_id` 2777): the run's summary shows the messages, and the pictures are in its
+   `game-watch-report` artifact. Untick `dry_run` to post that comparison to the channel as a test.
+3. Set the variable `GAME_WATCH_LIVE` to `true`. The first scheduled run only notes the newest cache and says
+   "Game watch is on"; every update after it is reported.
+
+What was last reported is kept in the Actions cache (`game-watch-state-...`). If GitHub ever drops it (it keeps
+a cache for seven days after its last use, and the hourly run uses it), the watch starts again from the newest
+cache without an alert for the one in between.
+
 ## Tokens: `/tokens`
 
 The Plugin Hub's review bot only reviews a plugin whose Java is under **200,000 tokens** with comments stripped;
@@ -290,6 +336,7 @@ billed as output); the run log prints the real token counts of every request.
 | Deep stress test | whole `src/main/java`, ~50-150k tokens, high effort | $0.40-1.50 |
 | Release notes | commits + diff since the last release, medium effort | $0.15-0.80 |
 | Watcher with nothing new | Plugin Hub file and one GitHub API call per plugin | $0 |
+| Game watch | nothing to Claude | $0 |
 
 The deep stress test re-runs on every push to a PR. To spend less, drop `synchronize` from the caller's
 `pull_request` types (it then runs when the PR is opened or marked ready), or set `run_deep_stress_test: false`

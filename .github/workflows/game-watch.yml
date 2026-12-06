@@ -1,0 +1,116 @@
+name: Game watch
+
+on:
+  schedule:
+    # Every hour, away from :00 and :30 (GitHub delays or drops scheduled runs at busy minutes): is there a newer
+    # game cache than the last one reported? A late run loses nothing; the next one catches up.
+    - cron: "23 * * * *"
+    # Once a day: the OSRS Wiki's spawn table against the last reading.
+    - cron: "41 9 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the messages and post nothing
+        type: boolean
+        default: true
+      what:
+        description: "update: the game's files; wiki: the wiki's spawn table"
+        type: choice
+        options: [update, wiki]
+        default: update
+      old_id:
+        description: Compare this OpenRS2 cache id (older) ...
+        type: string
+        default: ""
+      new_id:
+        description: ... with this one (newer). Both empty = the last one reported against the newest
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-watch
+  cancel-in-progress: false
+
+env:
+  # Manual runs follow the dry_run box. Scheduled runs stay dry until the repository variable GAME_WATCH_LIVE is true.
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || github.event_name != 'workflow_dispatch' && vars.GAME_WATCH_LIVE != 'true' }}
+  MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.what || github.event.schedule == '41 9 * * *' && 'wiki' || 'update' }}
+  GAME_WATCH_WEBHOOK_URL: ${{ secrets.GAME_WATCH_WEBHOOK_URL }}
+  GAME_WATCH_STATE: .game-watch-state
+  GAME_WATCH_WORK: game-watch-work
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Restore what was last reported
+        uses: actions/cache/restore@v4
+        with:
+          path: .game-watch-state
+          key: game-watch-state-${{ github.run_id }}
+          restore-keys: game-watch-state-
+      - name: Note the state as restored
+        id: before
+        run: echo "hash=${{ hashFiles('.game-watch-state/**') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Is there a newer game cache?
+        id: check
+        if: env.MODE == 'update' && (inputs.old_id == '' || inputs.new_id == '')
+        run: python .github/scripts/game_watch.py check
+      - uses: actions/setup-java@v4
+        if: env.MODE == 'update' && (steps.check.outputs.new == 'true' || (inputs.old_id != '' && inputs.new_id != ''))
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        if: env.MODE == 'update' && (steps.check.outputs.new == 'true' || (inputs.old_id != '' && inputs.new_id != ''))
+        with:
+          gradle-version: "8.14"
+      - name: Build the comparison tool
+        id: build
+        if: env.MODE == 'update' && (steps.check.outputs.new == 'true' || (inputs.old_id != '' && inputs.new_id != ''))
+        run: gradle -q -p tools/game-watch installDist
+      - name: Compare the two caches and report
+        id: report
+        if: env.MODE == 'update' && (steps.check.outputs.new == 'true' || (inputs.old_id != '' && inputs.new_id != ''))
+        env:
+          GAME_WATCH_OLD: ${{ inputs.old_id }}
+          GAME_WATCH_NEW: ${{ inputs.new_id }}
+        run: python .github/scripts/game_watch.py report
+      - name: Keep the report and its pictures
+        if: always() && steps.report.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-watch-report
+          path: game-watch-work/report-*
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: The wiki's spawn table against the last reading
+        id: wiki
+        if: env.MODE == 'wiki'
+        run: python .github/scripts/game_watch.py wiki
+
+      - name: Say in Discord that a step failed
+        if: failure()
+        env:
+          GAME_WATCH_FAILED_STEP: ${{ steps.check.outcome == 'failure' && 'looking for a newer game cache' || steps.build.outcome == 'failure' && 'building the comparison tool' || steps.report.outcome == 'failure' && 'comparing the caches and reporting' || steps.wiki.outcome == 'failure' && 'reading the wiki spawn table' || 'setting up the run' }}
+        run: python .github/scripts/game_watch.py failed
+      - name: Keep what was reported for the next run
+        if: always() && hashFiles('.game-watch-state/**') != '' && hashFiles('.game-watch-state/**') != steps.before.outputs.hash
+        uses: actions/cache/save@v4
+        with:
+          path: .game-watch-state
+          key: game-watch-state-${{ github.run_id }}

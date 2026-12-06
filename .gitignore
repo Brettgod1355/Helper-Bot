@@ -2,3 +2,9 @@ __pycache__/
 .pytest_cache/
 audit-out/
 .venv/
+
+# Game watch: the comparison tool's build, and what a local run leaves behind
+tools/game-watch/build/
+tools/game-watch/.gradle/
+.game-watch-state/
+game-watch-work/

@@ -1,0 +1,40 @@
+// The comparison tool of the game watch: reads two copies of the game cache with RuneLite's cache library.
+// Built by the Game watch workflow with `gradle -p tools/game-watch installDist`, only when a new cache has appeared.
+plugins {
+	id 'java'
+	id 'application'
+}
+
+repositories {
+	mavenCentral()
+	maven {
+		url = 'https://repo.runelite.net'
+		content {
+			includeGroupByRegex('net\\.runelite.*')
+		}
+	}
+}
+
+// RuneLite's newest released cache library by default: a game update can change the cache's format, and the library
+// follows it. Pin one with -PruneLiteCacheVersion=1.13.9 if a release ever breaks this tool.
+def cacheVersion = providers.gradleProperty('runeLiteCacheVersion').getOrElse('latest.release')
+
+dependencies {
+	implementation "net.runelite:cache:${cacheVersion}"
+	runtimeOnly 'org.slf4j:slf4j-simple:1.7.36'
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_11
+	targetCompatibility = JavaVersion.VERSION_11
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+}
+
+application {
+	mainClass = 'gamewatch.GameWatch'
+	// two whole caches and their maps are held at once; only errors of the library's own are printed
+	applicationDefaultJvmArgs = ['-Xmx3g', '-Djava.awt.headless=true', '-Dorg.slf4j.simpleLogger.defaultLogLevel=error']
+}
