@@ -81,7 +81,19 @@ jobs:
       - name: Build the comparison tool
         id: build
         if: env.MODE == 'update' && (steps.check.outputs.new == 'true' || (inputs.old_id != '' && inputs.new_id != ''))
-        run: gradle -q -p tools/game-watch installDist
+        # Maven Central now and then answers a GitHub runner "429 Too Many Requests" (2026-12-06): tried again,
+        # later each time. What was fetched is kept by setup-gradle, so most runs fetch nothing.
+        run: |
+          for attempt in 1 2 3 4; do
+            if gradle -q -p tools/game-watch installDist; then
+              exit 0
+            fi
+            echo "The build failed (attempt $attempt of 4)."
+            if [ "$attempt" -lt 4 ]; then
+              sleep $((attempt * 45))
+            fi
+          done
+          exit 1
       - name: Compare the two caches and report
         id: report
         if: env.MODE == 'update' && (steps.check.outputs.new == 'true' || (inputs.old_id != '' && inputs.new_id != ''))
