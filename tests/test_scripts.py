@@ -1239,6 +1239,22 @@ def test_auth_check_refuses_anything_but_federation(monkeypatch):
         auth_check.check()
 
 
+def test_compliance_names_everything_the_hub_page_forbids():
+    """RuneLite's "Rejected or Rolled Back Features", as of its edit of 2026-12-09."""
+    system = pr_audit.COMPLIANCE_SYSTEM
+    for name in ["java.lang.reflect", "JNI or JNA", "java.lang.Runtime", "java.lang.management", "System.getenv",
+                 "Desktop.open", "Desktop.browse", "LinkBrowser.open", "Thread.sleep", "Thread.interrupt",
+                 "java.awt.Robot", "KeyboardFocusManager", "java.io", "Filepath", "HttpURLConnection", "OkHttpClient",
+                 "Gson", "Client.menuAction", "Client.hopToWorld", "Filepath.Unchecked", "setCanSendPackets",
+                 "net.runelite", "minified or obfuscated"]:
+        assert name in system, name
+    assert "`TypeToken` is not reflection and is allowed" in system
+    for feature in ["another plugin's configuration", "significantly alter in-game content", "standalone content",
+                    "simulate game content", "excessive frequency", "crowdsource", "chatbox", "paid service"]:
+        assert feature in system.replace("\n", " "), feature
+    assert '"Rejected features"' in system
+
+
 def test_auth_check_lists_models_with_the_federated_token(monkeypatch, tmp_path):
     import anthropic
     import httpx2 as httpx

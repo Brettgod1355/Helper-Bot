@@ -117,8 +117,10 @@ plus `pr_number` (to re-run on a PR by hand), `model` (default `claude-opus-5-5`
 
 - **Hub compliance:** sends the diff, `build.gradle`, `runelite-plugin.properties` and the full text of each
   changed source file (so `startUp()` and `shutDown()` are seen together). It checks that everything `startUp()`
-  registers is unregistered in `shutDown()`, and that there is no reflection, raw `HttpURLConnection` or `client.*`
-  call off the client thread.
+  registers is unregistered in `shutDown()`, that nothing from the Hub's list of forbidden functions and classes is
+  used, that no `client.*` call leaves the client thread, and that no feature is one the Hub rejects. Both lists follow
+  RuneLite's [Rejected or Rolled Back Features](https://github.com/runelite/runelite/wiki/Rejected-or-Rolled-Back-Features),
+  last compared on 2026-12-11 (its edit of 2026-12-09).
   - **Third-party warning:** only when the plugin itself contacts a server RuneLite does not run (the OSRS Wiki,
     its price API, anything else). Then the Hub wants a `warning=` line in the plugin's Hub descriptor, or
     `warning = "..."` on the `@ConfigItem` that turns it on; a description, a hidden setting or a switch in the

@@ -69,9 +69,18 @@ listener, EventBus subscriber registered by hand (`eventBus.register`), infobox,
 `infoBoxManager.removeInfoBox`). Also scheduled tasks and executors started in `startUp()` that `shutDown()` leaves \
 running. The plugin class itself is registered and unregistered by RuneLite; its own `@Subscribe` methods need \
 nothing.
-2. Forbidden or unsafe APIs: any use of `java.lang.reflect` (including `setAccessible`, `getDeclaredField`, \
-`Method.invoke`, and Gson `TypeToken`); raw `HttpURLConnection`, `URL.openConnection`, or `java.net.http` instead \
-of the injected `OkHttpClient`; and calls to `client.*` that read or change game state from a thread that is not \
+2. Forbidden or unsafe APIs, from the Hub's own list (RuneLite wiki, "Rejected or Rolled Back Features", as of \
+2026-12-09): any reflection (`java.lang.reflect`, `Class.forName`, `setAccessible`, `getDeclaredField`, \
+`Method.invoke`, method handles; Gson's `TypeToken` is not reflection and is allowed); JNI or JNA; running another \
+program by any means, `java.lang.Runtime`, `java.lang.management`; `System.getenv`; downloading, generating or \
+loading code at runtime; `Desktop.open`, `Desktop.browse` and `LinkBrowser.open` (only `LinkBrowser.browse` is \
+allowed); `Thread.sleep` and `Thread.interrupt`; `java.awt.Robot` and `KeyboardFocusManager`; file access through \
+`java.io` or `java.nio.file` instead of RuneLite's `Filepath`; `HttpURLConnection`, `URL.openConnection`, \
+`java.net.http` or any client but the injected `OkHttpClient`; an `OkHttpClient` or `Gson` built by the plugin \
+instead of injected (`newBuilder()` on the injected one is fine); `Client.menuAction` (one exception: the \
+collection log's search toggle); a package under `net.runelite`; minified or obfuscated code. `Client.hopToWorld`, \
+`Filepath.Unchecked` and `ScriptEventBuilder.setCanSendPackets` are allowed but force a manual review: "warn". Under \
+"Client thread": calls to `client.*` that read or change game state from a thread that is not \
 the client thread (Swing panel callbacks, executor tasks, OkHttp callbacks) without going through \
 `clientThread.invoke` / `invokeLater`. Event handlers (`@Subscribe`), overlays' `render`, and code already inside \
 `clientThread.invoke` run on the client thread.
@@ -88,9 +97,17 @@ descriptor is shown, "warn" when it is not (the author should confirm the descri
 "warn" when those requests carry no descriptive `User-Agent` (the wiki asks for one). The <network> block lists \
 every URL and network call in the whole plugin, from a text scan, so a request in a file the pull request does \
 not change still counts.
+4. Rejected features, from the same page. A plugin must not: change RuneLite's own interface (other plugins' \
+overlays or infoboxes, overlay or interface anchors, the window, the sidebar) or another plugin's configuration; \
+significantly alter in-game content or assets; offer standalone content that does not relate to in-game activities; \
+simulate game content; expose significant amounts of player information or export it with excessive frequency; \
+crowdsource data about other players; insert text into the chatbox or change an outgoing message; predict Hallowed Sepulchre traps; remove menu entries on a condition in a way that makes a fight or a \
+click-heavy skill easier; store account credentials (on that page until 2026-11-29, and still a reason to ask); or, for a plugin new to the Hub, lock significant functionality behind a paid service. \
+"fail" only when the code plainly does one of these; "warn" when a reviewer could reasonably ask about it, and say \
+what they would ask. Ordinary overlays, highlights and settings of the plugin's own are fine.
 
-Use one check per numbered cause above (names: "Lifecycle cleanup", "Forbidden APIs", "Client thread", \
-"Third-party warning"). Judge the code the pull request adds or changes for the first three; the full text of \
+Use one check per name: "Lifecycle cleanup", "Forbidden APIs", "Client thread", "Third-party warning", "Rejected \
+features". Judge the code the pull request adds or changes for all but the third-party warning; the full text of \
 each changed source file is given so you can see `startUp()` and `shutDown()` together. Judge the third-party \
 warning for the plugin as a whole.
 
