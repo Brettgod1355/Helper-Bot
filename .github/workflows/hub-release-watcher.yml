@@ -42,6 +42,8 @@ jobs:
       - name: Check the Plugin Hub
         env:
           GH_PAT: ${{ secrets.GH_PAT }}
+          # only for a plugin kept in someone else's repository (plugins.json "token"); unset = that plugin is skipped
+          GH_PAT_UPSTREAM: ${{ secrets.GH_PAT_UPSTREAM }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           # Manual runs follow the dry_run box. Scheduled runs stay dry, and spend no Claude tokens,

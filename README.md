@@ -70,6 +70,7 @@ Add these under **Settings > Secrets and variables > Actions**.
 | Name | Kind | What it is |
 |---|---|---|
 | `GH_PAT` | Secret | A fine-grained personal access token (GitHub > Settings > Developer settings > Fine-grained tokens). Repository access: only the plugin repositories in `plugins.json`. Permissions: **Contents: Read and write** (tags and releases), Metadata: Read. Give it an expiry and renew it. |
+| `GH_PAT_UPSTREAM` | Secret | Only for a plugin kept in **someone else's** repository that you maintain as a collaborator (`"token": "GH_PAT_UPSTREAM"` in `plugins.json`). A fine-grained token cannot reach a repository you do not own, so this one is a personal access token (classic) with the **`public_repo`** scope and an expiry. It can write to every public repository your account can, so it is used for that plugin only. Without it that plugin is skipped and the rest are still watched. |
 | `DISCORD_WEBHOOK_URL` | Secret | Discord channel > Edit Channel > Integrations > Webhooks > New Webhook > Copy Webhook URL. Optional: without it, no Discord post. |
 | `HUB_WATCHER_LIVE` | Variable | `true` lets the **scheduled** watcher publish. Leave unset while testing: scheduled runs then only log that the pin moved and spend no Claude tokens. |
 | `RELEASE_TAGGER_NAME`, `RELEASE_TAGGER_EMAIL` | Variables | Optional. The tagger written into the annotated `v<version>` tag, e.g. your GitHub no-reply address. Without them GitHub uses the token's owner. |
@@ -183,6 +184,10 @@ server's announcements role is kept for new plugins, posted by hand);
 a single `role_id` still works. `hub_name` is the file name under `plugins/` in runelite/plugin-hub, which keeps a plugin's
 first name after a rename (AFK Shipwrecks is still `cargo-hold-alert`).
 
+`"token": "GH_PAT_UPSTREAM"` on an entry makes the watcher tag and release that plugin with that secret instead of
+`GH_PAT`: for a plugin whose repository belongs to someone else (Wasted Bank Space, in `mcgeer/WastedBankSpace`).
+Only `GH_PAT` and `GH_PAT_<NAME>` are accepted.
+
 Every run, for each plugin:
 
 1. Reads `https://raw.githubusercontent.com/runelite/plugin-hub/master/plugins/<hub_name>` (no Claude call) and
@@ -192,7 +197,8 @@ Every run, for each plugin:
 3. When the pin has moved, collects the commits and the diff since the latest release (or since the previous Hub
    pin when there is no release yet), adds the previous release's notes as an example of the voice to match, and
    asks Claude for player-friendly notes.
-4. Live: creates the annotated tag `v<version>` (version from `build.gradle` at the pinned commit) on **exactly**
+4. Live: creates the annotated tag `v<version>` (version from `build.gradle` at the pinned commit; a version that
+   is not a release number such as `1.0.2`, like `1.0-SNAPSHOT`, is skipped until the plugin has one) on **exactly**
    the pinned commit and publishes the release `<display_name> <version>` in the same format as the releases made by
    hand: only the groups that apply, in this order: ⚠️ Heads-up, 🔒 Privacy, 🎯 Accuracy, 🐛 Bug Fixes,
    ⚡ Performance, ⚙️ Settings and Defaults, ✨ New Features, 🔧 Improvements, 🧪 Experimental, 📚 Wiki and Media

@@ -123,14 +123,27 @@ class Plugin:
     repo: str
     display_name: str
     discord: dict
+    # The environment variable holding the token that tags and releases in `repo`. GH_PAT is the owner's
+    # fine-grained token, which reaches only repositories the owner owns; a plugin kept in someone else's
+    # repository names another secret (a classic token: GitHub gives fine-grained ones no access there).
+    token_env: str = "GH_PAT"
+
+
+TOKEN_ENV = re.compile(r"GH_PAT(_[A-Z0-9]+)*")
+# What a release is named after: 2.5.1, 1.6, 1.0.0.1. Not 1.0-SNAPSHOT, and not a commit id.
+RELEASE_VERSION = re.compile(r"\d+(\.\d+){0,3}")
 
 
 def load_plugins(path: Path) -> list[Plugin]:
     entries = json.loads(path.read_text(encoding="utf-8"))
-    return [
-        Plugin(e["hub_name"], e["repo"], e.get("display_name", e["hub_name"]), e.get("discord") or {})
-        for e in entries
-    ]
+    plugins = []
+    for e in entries:
+        token_env = e.get("token", "GH_PAT")
+        if not TOKEN_ENV.fullmatch(token_env):  # it is read from the environment: only our own token names
+            raise ValueError(f"{e['hub_name']}: token '{token_env}' is not GH_PAT or GH_PAT_<NAME>")
+        plugins.append(Plugin(e["hub_name"], e["repo"], e.get("display_name", e["hub_name"]),
+                              e.get("discord") or {}, token_env))
+    return plugins
 
 
 def parse_descriptor(text: str) -> dict:
@@ -418,6 +431,12 @@ def process(gh, hub, plugin: Plugin, *, dry_run: bool, manual: bool) -> None:
     if not version:
         print("  No version found in build.gradle or runelite-plugin.properties at the pinned commit; skipping.")
         return
+    if not RELEASE_VERSION.fullmatch(version):
+        # A tag is made once per version, so a placeholder that never changes would be tagged on the first
+        # update and refuse every later one.
+        print(f"  The pinned commit's version is '{version}', not a release number such as 1.0.2; skipping until "
+              "the plugin has one.")
+        return
     tag = f"v{version}"
     existing = tag_commit(repo, tag)
     if existing and existing != pin:
@@ -471,12 +490,20 @@ def main() -> None:
     token = os.environ.get("GH_PAT", "").strip()
     if not token:
         raise SystemExit("GH_PAT is not set.")
-    gh = Github(auth=Auth.Token(token))
-    hub = gh.get_repo(HUB_REPO)
+    clients = {"GH_PAT": Github(auth=Auth.Token(token))}
+    hub = clients["GH_PAT"].get_repo(HUB_REPO)
 
     print(f"Mode: {'dry run' if dry_run else 'LIVE'}{', manual' if manual else ', scheduled'}")
     failures = 0
     for plugin in plugins:
+        if plugin.token_env not in clients:
+            own = os.environ.get(plugin.token_env, "").strip()
+            clients[plugin.token_env] = Github(auth=Auth.Token(own)) if own else None
+        gh = clients[plugin.token_env]
+        if gh is None:  # not set up yet: the other plugins are still watched, and the run stays green
+            print(f"\n== {plugin.display_name} ({plugin.hub_name} -> {plugin.repo})")
+            print(f"  {plugin.token_env} is not set; skipping.")
+            continue
         try:
             process(gh, hub, plugin, dry_run=dry_run, manual=manual)
         except Exception as exc:  # one plugin's failure must not stop the others

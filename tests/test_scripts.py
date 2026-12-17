@@ -919,6 +919,65 @@ def test_fetch_descriptor_treats_a_missing_hub_file_as_not_listed(monkeypatch):
     assert hub_release.fetch_descriptor("advanced-map") is None
 
 
+def test_a_placeholder_version_is_never_released(watcher, monkeypatch, capsys):
+    # Wasted Bank Space's build.gradle says 1.0-SNAPSHOT on every commit: tagged once, it would block every update.
+    repo, gh, calls = watcher("bbb", [], {})
+    monkeypatch.setattr(hub_release, "previous_hub_pin", lambda hub, name, pin: "aaa")
+    for placeholder in ("1.0-SNAPSHOT", "1b5803bb", "latest.release", "v1.2"):
+        repo.get_contents = lambda path, ref=None, v=placeholder: SimpleNamespace(
+            decoded_content=f"version = '{v}'\n".encode())
+        hub_release.process(gh, None, PLUGIN, dry_run=False, manual=False)
+        assert calls == [] and repo.calls == [], placeholder
+        assert f"'{placeholder}', not a release number" in capsys.readouterr().out
+    for real in ("1.0.2", "2", "1.6", "1.0.0.1"):
+        assert hub_release.RELEASE_VERSION.fullmatch(real), real
+
+
+def test_a_plugin_in_someone_elses_repository_names_its_own_token(tmp_path):
+    plugins = {p.hub_name: p for p in hub_release.load_plugins(Path(__file__).resolve().parents[1] / "plugins.json")}
+    theirs = plugins["wasted-bank-space"]
+    assert theirs.repo == "mcgeer/WastedBankSpace" and theirs.token_env == "GH_PAT_UPSTREAM"
+    assert hub_release.discord_roles(theirs) == ["1583145844608208896"]
+    assert all(p.token_env == "GH_PAT" for name, p in plugins.items() if name != "wasted-bank-space")
+    bad = tmp_path / "plugins.json"
+    for name in ("ANTHROPIC_API_KEY", "GH_PAT_", "gh_pat_upstream", "GH_PAT UPSTREAM", ""):
+        bad.write_text(json.dumps([{"hub_name": "x", "repo": "a/b", "token": name}]))
+        with pytest.raises(ValueError):
+            hub_release.load_plugins(bad)
+
+
+def _run_watcher_main(monkeypatch, tmp_path, env):
+    import github
+
+    monkeypatch.setattr(github, "Github", lambda auth: SimpleNamespace(token=auth.token, get_repo=lambda name: name))
+    plugins = tmp_path / "plugins.json"
+    plugins.write_text(json.dumps([
+        {"hub_name": "mine", "repo": "Brettgod1355/Mine"},
+        {"hub_name": "theirs", "repo": "someone/Theirs", "token": "GH_PAT_UPSTREAM"},
+    ]))
+    monkeypatch.setenv("PLUGINS_FILE", str(plugins))
+    for name in ("GH_PAT", "GH_PAT_UPSTREAM", "ONLY_PLUGIN"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    seen = []
+    monkeypatch.setattr(hub_release, "process",
+                        lambda gh, hub, plugin, dry_run, manual: seen.append((plugin.hub_name, gh.token)))
+    hub_release.main()
+    return seen
+
+
+def test_each_plugin_is_handled_with_its_own_token(monkeypatch, tmp_path):
+    seen = _run_watcher_main(monkeypatch, tmp_path, {"GH_PAT": "fine-grained", "GH_PAT_UPSTREAM": "classic"})
+    assert seen == [("mine", "fine-grained"), ("theirs", "classic")]
+
+
+def test_a_plugin_whose_token_is_not_set_is_skipped_and_the_run_stays_green(monkeypatch, tmp_path, capsys):
+    seen = _run_watcher_main(monkeypatch, tmp_path, {"GH_PAT": "fine-grained"})
+    assert seen == [("mine", "fine-grained")]  # main() returned: no SystemExit
+    assert "GH_PAT_UPSTREAM is not set; skipping." in capsys.readouterr().out
+
+
 def test_plugins_json_loads():
     plugins = hub_release.load_plugins(Path(__file__).resolve().parents[1] / "plugins.json")
     # The Hub entry kept its first name through the plugin's rename: plugins/cargo-hold-alert.
