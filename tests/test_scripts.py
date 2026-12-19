@@ -978,6 +978,29 @@ def test_a_plugin_whose_token_is_not_set_is_skipped_and_the_run_stays_green(monk
     assert "GH_PAT_UPSTREAM is not set; skipping." in capsys.readouterr().out
 
 
+def test_a_timer_started_watcher_run_is_a_scheduled_run():
+    """cron-job.org starts the watcher with as_scheduled: such a run must never be the manual test, which writes
+    notes (a Claude call) for every unchanged plugin and follows the dry_run box instead of HUB_WATCHER_LIVE."""
+    text = (Path(__file__).resolve().parents[1] / ".github" / "workflows" / "hub-release-watcher.yml").read_text(
+        encoding="utf-8")
+    manual = "github.event_name == 'workflow_dispatch' && !inputs.as_scheduled"
+    option = text.split("      as_scheduled:\n")[1].split("      dry_run:\n")[0]  # the input, not the comment naming it
+    assert "type: boolean" in option and "default: false" in option
+    assert f"MANUAL: ${{{{ {manual} }}}}" in text
+    assert (f"DRY_RUN: ${{{{ {manual} && inputs.dry_run || !({manual}) && vars.HUB_WATCHER_LIVE != 'true' }}}}"
+            in text)
+
+    def modes(event, as_scheduled, dry_box, live):  # the two expressions, worked by hand
+        is_manual = event == "workflow_dispatch" and not as_scheduled
+        return is_manual, (is_manual and dry_box) or (not is_manual and not live)
+
+    assert modes("workflow_dispatch", True, True, True) == (False, False)    # the timer, watcher live: publishes
+    assert modes("workflow_dispatch", True, False, False) == (False, True)   # the timer never overrides the variable
+    assert modes("schedule", False, False, True) == (False, False)           # GitHub's schedule, as before
+    assert modes("workflow_dispatch", False, True, True) == (True, True)     # by hand, box ticked: a dry test
+    assert modes("workflow_dispatch", False, False, False) == (True, False)  # by hand, box unticked: as before
+
+
 def test_plugins_json_loads():
     plugins = hub_release.load_plugins(Path(__file__).resolve().parents[1] / "plugins.json")
     # The Hub entry kept its first name through the plugin's rename: plugins/cargo-hold-alert.

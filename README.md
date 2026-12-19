@@ -10,7 +10,7 @@ Everything starts in **dry run**: it prints what it would post and changes nothi
 |---|---|---|
 | PR audit | `.github/workflows/pr-audit.yml` (reusable) | when a plugin repository calls it on a pull request |
 | Plugin audit (here) | `.github/workflows/audit-here.yml` | by hand, owner only: the PR audit's two passes on any public plugin at one commit; one scorecard in the run summary |
-| Hub release watcher | `.github/workflows/hub-release-watcher.yml` | twice an hour (minutes 17 and 47; GitHub may run it later), and by hand |
+| Hub release watcher | `.github/workflows/hub-release-watcher.yml` | every 5 minutes from an outside timer, twice an hour on GitHub's own schedule as the backup (GitHub starts that one only a few times a day), and by hand |
 | Game watch | `.github/workflows/game-watch.yml` | every hour (minute 23) for a new game update, once a day for the OSRS Wiki's spawn table, and by hand: what a game update changed that a map shows, to Discord, free |
 | Self test | `.github/workflows/self-test.yml` | on every push and PR here (offline tests, no API calls) |
 | Auth check | `.github/workflows/auth-check.yml` | by hand, and when the sign-in code or `federation.json` changes: signs in to Claude by federation and lists models, free |
@@ -215,6 +215,23 @@ that is already released is never published twice; one plugin's failure does not
 Testing: **Actions > Hub release watcher > Run workflow** with `dry_run` ticked writes notes for the latest change
 even when nothing moved, and prints the release and the Discord post without publishing. Scheduled runs publish
 only once the `HUB_WATCHER_LIVE` variable is `true`.
+
+**The timer.** GitHub starts a scheduled workflow when it has room, which for this one is 1 to 5 times a day, so
+a release could wait hours. An outside timer starts it every 5 minutes instead (the Plugin Hub's files are cached
+for 5 minutes, so more often would see nothing sooner). On cron-job.org: a job on `*/5 * * * *` that sends
+
+```
+POST https://api.github.com/repos/Brettgod1355/Helper-Bot/actions/workflows/hub-release-watcher.yml/dispatches
+Authorization: Bearer <a fine-grained token for Helper-Bot only, Actions: Read and write>
+Accept: application/vnd.github+json
+Content-Type: application/json
+
+{"ref":"main","inputs":{"as_scheduled":"true"}}
+```
+
+and expects `204`. `as_scheduled` makes the run a scheduled one: live only with `HUB_WATCHER_LIVE`, and no notes
+(so no Claude call) for a plugin that has not moved. Without it a run started this way is a manual test. The token
+lives only on cron-job.org; if it lapses, GitHub's own schedule still runs.
 
 GitHub pauses scheduled workflows in a public repository after 60 days without commits; re-enable it under
 Actions if that happens.

@@ -5,8 +5,14 @@ on:
     # Twice an hour, away from :00 and :30: GitHub delays or drops scheduled runs at busy minutes, and */30 ran only
     # every 3 to 5 hours (2026-10-23). A late run loses nothing; the next one catches up.
     - cron: "17,47 * * * *"
+  # GitHub starts the schedule above only a few times a day (1 to 5 a day, 2026-12-11 to 18), so an outside timer
+  # (cron-job.org, every 5 minutes) starts it too, with as_scheduled: true. The schedule stays as the backup.
   workflow_dispatch:
     inputs:
+      as_scheduled:
+        description: Behave as a scheduled run (for the outside timer; leave off when running by hand)
+        type: boolean
+        default: false
       dry_run:
         description: Print the notes and post nothing
         type: boolean
@@ -47,9 +53,10 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           # Manual runs follow the dry_run box. Scheduled runs stay dry, and spend no Claude tokens,
-          # until the repository variable HUB_WATCHER_LIVE is set to true.
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || github.event_name != 'workflow_dispatch' && vars.HUB_WATCHER_LIVE != 'true' }}
-          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          # until the repository variable HUB_WATCHER_LIVE is set to true. A run started with as_scheduled is a
+          # scheduled run in both respects: it ignores the dry_run box and writes no test notes for an unchanged plugin.
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && !inputs.as_scheduled && inputs.dry_run || !(github.event_name == 'workflow_dispatch' && !inputs.as_scheduled) && vars.HUB_WATCHER_LIVE != 'true' }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.as_scheduled }}
           ONLY_PLUGIN: ${{ inputs.plugin }}
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || 'claude-opus-5-5' }}
           RELEASE_TAGGER_NAME: ${{ vars.RELEASE_TAGGER_NAME }}
