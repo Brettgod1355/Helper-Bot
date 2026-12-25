@@ -190,7 +190,7 @@ Only `GH_PAT` and `GH_PAT_<NAME>` are accepted.
 
 Every run, for each plugin:
 
-1. Reads `https://raw.githubusercontent.com/runelite/plugin-hub/master/plugins/<hub_name>` (no Claude call) and
+1. Reads `plugins/<hub_name>` in `runelite/plugin-hub` through GitHub's API with `GH_PAT` (no Claude call) and
    checks that its `repository=` is the plugin's repository. No such file yet (a plugin listed before the Hub
    accepts it): skipped quietly, so a plugin can be added here ahead of its launch.
 2. Compares its `commit=` with the commit of the plugin's latest GitHub release. Same commit: done.

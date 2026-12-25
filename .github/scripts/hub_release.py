@@ -34,8 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
 HUB_REPO = "runelite/plugin-hub"
-RAW_URL = "https://raw.githubusercontent.com/runelite/plugin-hub/master/plugins/{hub_name}"
-USER_AGENT = "Helper-Bot release watcher (github.com/Brettgod1355/Helper-Bot)"
+HUB_BRANCH = "master"
 DISCORD_LIMIT = 2000
 MAX_PATCH_CHARS = 300_000
 PATCH_PATHS = ("src/main/", "runelite-plugin.properties", "README.md")
@@ -163,15 +162,6 @@ def repo_from_url(url: str) -> str:
     return match.group(1) if match else ""
 
 
-def fetch_descriptor(hub_name: str) -> dict | None:
-    """The plugin's Hub entry, or None while the Hub has no plugins/<hub_name> file (not accepted yet)."""
-    response = requests.get(RAW_URL.format(hub_name=hub_name), headers={"User-Agent": USER_AGENT}, timeout=30)
-    if response.status_code == 404:
-        return None
-    response.raise_for_status()
-    return parse_descriptor(response.text)
-
-
 def parse_version(build_gradle: str | None, properties: str | None) -> str | None:
     if build_gradle:
         match = re.search(r"""^\s*version\s*=?\s*['"]([^'"]+)['"]""", build_gradle, re.MULTILINE)
@@ -193,6 +183,17 @@ def file_at(repo, path: str, ref: str) -> str | None:
         if exc.status == 404:
             return None
         raise
+
+
+def fetch_descriptor(hub, hub_name: str) -> dict | None:
+    """The plugin's Hub entry, or None while the Hub has no plugins/<hub_name> file (not accepted yet).
+
+    Read through the API with our token, whose client tries again on a server error. raw.githubusercontent.com
+    answered "503 Backend.max_conn reached" or 429 to 15 of the 1,943 runs of 2026-12-19 to 25, and one such answer
+    failed the run.
+    """
+    text = file_at(hub, f"plugins/{hub_name}", HUB_BRANCH)
+    return None if text is None else parse_descriptor(text)
 
 
 def commit_of(repo, ref: str) -> str:
@@ -391,7 +392,7 @@ def create_release(repo, tag: str, title: str, body: str, commit: str, tag_exist
 
 def process(gh, hub, plugin: Plugin, *, dry_run: bool, manual: bool) -> None:
     print(f"\n== {plugin.display_name} ({plugin.hub_name} -> {plugin.repo})")
-    descriptor = fetch_descriptor(plugin.hub_name)
+    descriptor = fetch_descriptor(hub, plugin.hub_name)
     if descriptor is None:
         print(f"  Not on the Plugin Hub yet (no plugins/{plugin.hub_name}); skipping.")
         return

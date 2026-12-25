@@ -839,7 +839,7 @@ def watcher(monkeypatch):
     def setup(pin, releases, tags):
         repo = FakeRepo(releases, tags)
         gh = SimpleNamespace(get_repo=lambda name: repo)
-        monkeypatch.setattr(hub_release, "fetch_descriptor", lambda name: {
+        monkeypatch.setattr(hub_release, "fetch_descriptor", lambda hub, name: {
             "repository": "https://github.com/Brettgod1355/AFK-Shipwrecks.git", "commit": pin})
         monkeypatch.setattr(hub_release, "collect_changes", lambda repo, base, head: f"changes {base}..{head}")
         calls = []
@@ -901,7 +901,7 @@ def test_existing_tag_on_another_commit_is_left_alone(watcher):
 
 def test_hub_entry_for_another_repository_is_skipped(watcher, monkeypatch):
     repo, gh, calls = watcher("bbb", [], {})
-    monkeypatch.setattr(hub_release, "fetch_descriptor", lambda name: {
+    monkeypatch.setattr(hub_release, "fetch_descriptor", lambda hub, name: {
         "repository": "https://github.com/someone/else.git", "commit": "bbb"})
     hub_release.process(gh, None, PLUGIN, dry_run=False, manual=False)
     assert calls == [] and repo.created == []
@@ -909,14 +909,41 @@ def test_hub_entry_for_another_repository_is_skipped(watcher, monkeypatch):
 
 def test_plugin_not_on_the_hub_yet_is_skipped_quietly(watcher, monkeypatch):
     repo, gh, calls = watcher("bbb", [], {})
-    monkeypatch.setattr(hub_release, "fetch_descriptor", lambda name: None)
+    monkeypatch.setattr(hub_release, "fetch_descriptor", lambda hub, name: None)
     hub_release.process(gh, None, PLUGIN, dry_run=False, manual=True)
     assert calls == [] and repo.calls == []
 
 
-def test_fetch_descriptor_treats_a_missing_hub_file_as_not_listed(monkeypatch):
-    monkeypatch.setattr(hub_release.requests, "get", lambda *a, **k: SimpleNamespace(status_code=404))
-    assert hub_release.fetch_descriptor("advanced-map") is None
+def hub_answering(answer):
+    """A plugin-hub repository client that notes what was asked for and gives, or raises, `answer`."""
+    asked = []
+
+    def get_contents(path, ref):
+        asked.append((path, ref))
+        if isinstance(answer, Exception):
+            raise answer
+        return SimpleNamespace(decoded_content=answer)
+    return SimpleNamespace(get_contents=get_contents, asked=asked)
+
+
+def test_fetch_descriptor_treats_a_missing_hub_file_as_not_listed():
+    from github import GithubException
+    assert hub_release.fetch_descriptor(hub_answering(GithubException(404, {}, {})), "advanced-map") is None
+
+
+def test_fetch_descriptor_reads_the_entry_through_the_signed_in_client(monkeypatch):
+    # Not raw.githubusercontent.com: it refused about one run in 130 (503 Backend.max_conn, 429), 2026-12-25.
+    monkeypatch.setattr(hub_release.requests, "get", lambda *a, **k: pytest.fail("no unsigned request"))
+    hub = hub_answering(b"repository=https://github.com/Brettgod1355/Advanced-Map.git\ncommit=02d0d12\n")
+    assert hub_release.fetch_descriptor(hub, "advanced-map") == {
+        "repository": "https://github.com/Brettgod1355/Advanced-Map.git", "commit": "02d0d12"}
+    assert hub.asked == [("plugins/advanced-map", "master")]
+
+
+def test_fetch_descriptor_does_not_take_an_outage_for_a_missing_plugin():
+    from github import GithubException
+    with pytest.raises(GithubException):
+        hub_release.fetch_descriptor(hub_answering(GithubException(503, {}, {})), "advanced-map")
 
 
 def test_a_placeholder_version_is_never_released(watcher, monkeypatch, capsys):
