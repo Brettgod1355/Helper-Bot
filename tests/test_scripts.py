@@ -973,6 +973,37 @@ def test_a_plugin_in_someone_elses_repository_names_its_own_token(tmp_path):
             hub_release.load_plugins(bad)
 
 
+def test_a_taken_over_plugins_old_version_is_not_announced(watcher, monkeypatch, capsys):
+    # GOTR Autopilot joins with 1.0.4 on the Hub and no release in the fork: without this, moving the Hub entry to
+    # the fork would release and announce its former author's old version.
+    old = "b8bea8f724e4f7400a5a6f86c536914a5d3a986d"
+    plugin = hub_release.Plugin("cargo-hold-alert", "Brettgod1355/AFK-Shipwrecks", "GOTR Autopilot", {},
+                                already_out=old)
+    for manual in (False, True):
+        repo, gh, calls = watcher(old, [], {})
+        hub_release.process(gh, None, plugin, dry_run=False, manual=manual)
+        assert calls == [] and repo.created == []
+    assert "already out" in capsys.readouterr().out
+
+    repo, gh, calls = watcher("ddd", [], {})  # the next update is released, with the changes since the old version
+    monkeypatch.setattr(hub_release, "previous_hub_pin", lambda hub, name, pin: old)
+    hub_release.process(gh, None, plugin, dry_run=False, manual=False)
+    assert calls == [f"changes {old}..ddd"] and len(repo.created) == 1
+
+
+def test_gotr_autopilot_is_watched_with_its_own_role_and_its_old_version_marked(tmp_path):
+    plugins = {p.hub_name: p for p in hub_release.load_plugins(Path(__file__).resolve().parents[1] / "plugins.json")}
+    gotr = plugins["gotr-autopilot"]
+    assert gotr.repo == "Brettgod1355/gotr-autopilot" and hub_release.discord_roles(gotr) == ["1583146358045548566"]
+    assert gotr.already_out == "b8bea8f724e4f7400a5a6f86c536914a5d3a986d"
+    assert [name for name, p in plugins.items() if p.already_out] == ["gotr-autopilot"]
+    bad = tmp_path / "plugins.json"
+    for sha in ("b8bea8f", "B8BEA8F724E4F7400A5A6F86C536914A5D3A986D", "main"):
+        bad.write_text(json.dumps([{"hub_name": "x", "repo": "a/b", "already_out": sha}]))
+        with pytest.raises(ValueError):
+            hub_release.load_plugins(bad)
+
+
 def _run_watcher_main(monkeypatch, tmp_path, env):
     import github
 

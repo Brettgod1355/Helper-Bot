@@ -188,6 +188,9 @@ first name after a rename (AFK Shipwrecks is still `cargo-hold-alert`).
 `GH_PAT`: for a plugin whose repository belongs to someone else (Wasted Bank Space, in `mcgeer/WastedBankSpace`).
 Only `GH_PAT` and `GH_PAT_<NAME>` are accepted.
 
+`"already_out": "<full commit hash>"` is for a plugin taken over from someone else (GOTR Autopilot): the commit the Hub
+served at that moment gets no release and no post, and the first ones come with the next update.
+
 Every run, for each plugin:
 
 1. Reads `plugins/<hub_name>` in `runelite/plugin-hub` through GitHub's API with `GH_PAT` (no Claude call) and

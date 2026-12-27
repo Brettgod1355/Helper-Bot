@@ -126,9 +126,13 @@ class Plugin:
     # fine-grained token, which reaches only repositories the owner owns; a plugin kept in someone else's
     # repository names another secret (a classic token: GitHub gives fine-grained ones no access there).
     token_env: str = "GH_PAT"
+    # For a plugin taken over from someone else: the commit the Hub already served then. It is not news, so it gets
+    # no release and no post; the first one is the next update's.
+    already_out: str = ""
 
 
 TOKEN_ENV = re.compile(r"GH_PAT(_[A-Z0-9]+)*")
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
 # What a release is named after: 2.5.1, 1.6, 1.0.0.1. Not 1.0-SNAPSHOT, and not a commit id.
 RELEASE_VERSION = re.compile(r"\d+(\.\d+){0,3}")
 
@@ -140,8 +144,11 @@ def load_plugins(path: Path) -> list[Plugin]:
         token_env = e.get("token", "GH_PAT")
         if not TOKEN_ENV.fullmatch(token_env):  # it is read from the environment: only our own token names
             raise ValueError(f"{e['hub_name']}: token '{token_env}' is not GH_PAT or GH_PAT_<NAME>")
+        already_out = e.get("already_out", "")
+        if already_out and not FULL_SHA.fullmatch(already_out):  # a short one would never match, and would post
+            raise ValueError(f"{e['hub_name']}: already_out '{already_out}' is not a full commit hash")
         plugins.append(Plugin(e["hub_name"], e["repo"], e.get("display_name", e["hub_name"]),
-                              e.get("discord") or {}, token_env))
+                              e.get("discord") or {}, token_env, already_out))
     return plugins
 
 
@@ -403,6 +410,10 @@ def process(gh, hub, plugin: Plugin, *, dry_run: bool, manual: bool) -> None:
     hub_repo = repo_from_url(descriptor.get("repository", ""))
     if hub_repo.lower() != plugin.repo.lower():
         print(f"  The Hub entry points at '{hub_repo}', not {plugin.repo}; skipping.")
+        return
+
+    if pin == plugin.already_out:
+        print(f"  Hub pin {pin[:7]} was already out when this plugin was added; waiting for the next update.")
         return
 
     repo = gh.get_repo(plugin.repo)
