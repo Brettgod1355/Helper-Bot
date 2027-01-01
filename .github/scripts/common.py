@@ -17,7 +17,8 @@ BUDGET_THINKING_MODELS = {"claude-opus-4-6", "claude-sonnet-4-6"}
 
 # Models whose safety classifiers can decline a request. With server-side fallbacks the API re-runs a
 # declined request on the model Anthropic recommends for that kind of decline, inside the same call.
-FALLBACK_MODELS = {"claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5", "claude-sonnet-5-5"}
+FALLBACK_MODELS = {"claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5",
+                   "claude-sonnet-5-5"}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 # Roughly 4 characters per token; keeps a request of code well inside a 1M-token context window. Tables of numbers

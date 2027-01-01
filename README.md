@@ -72,9 +72,10 @@ Add these under **Settings > Secrets and variables > Actions**.
 | `GH_PAT` | Secret | A fine-grained personal access token (GitHub > Settings > Developer settings > Fine-grained tokens). Repository access: only the plugin repositories in `plugins.json`. Permissions: **Contents: Read and write** (tags and releases), Metadata: Read. Give it an expiry and renew it. |
 | `GH_PAT_UPSTREAM` | Secret | Only for a plugin kept in **someone else's** repository that you maintain as a collaborator (`"token": "GH_PAT_UPSTREAM"` in `plugins.json`). A fine-grained token cannot reach a repository you do not own, so this one is a personal access token (classic) with the **`public_repo`** scope and an expiry. It can write to every public repository your account can, so it is used for that plugin only. Without it that plugin is skipped and the rest are still watched. |
 | `DISCORD_WEBHOOK_URL` | Secret | Discord channel > Edit Channel > Integrations > Webhooks > New Webhook > Copy Webhook URL. Optional: without it, no Discord post. |
+| `DEV_UPDATES_WEBHOOK_URL` | Secret | The webhook of the channel for "submitted for review" posts, made the same way in that channel. Without it there are no such posts. |
 | `HUB_WATCHER_LIVE` | Variable | `true` lets the **scheduled** watcher publish. Leave unset while testing: scheduled runs then only log that the pin moved and spend no Claude tokens. |
 | `RELEASE_TAGGER_NAME`, `RELEASE_TAGGER_EMAIL` | Variables | Optional. The tagger written into the annotated `v<version>` tag, e.g. your GitHub no-reply address. Without them GitHub uses the token's owner. |
-| `CLAUDE_MODEL` | Variable | Optional. Overrides the watcher's model (default `claude-opus-5-5`). |
+| `CLAUDE_MODEL` | Variable | Optional. Overrides the watcher's models (default `claude-opus-5-5` for releases, `claude-opus-5-6` for submission posts). |
 | `GAME_WATCH_WEBHOOK_URL` | Secret | The Discord webhook of the channel the game watch posts to, made the same way as the one above, in that channel. Without it nothing is posted. |
 | `GAME_WATCH_PING_USER_ID` | Variable | Optional. Your Discord user id (Settings > Advanced > Developer Mode, then right-click your name > Copy User ID). The first message of each game watch alert (an update, new wiki spawns, a failure) then starts with your mention and pings you; the picture messages after it do not. Without it nobody is pinged, and nobody else ever is. |
 | `GAME_WATCH_LIVE` | Variable | `true` lets the **scheduled** game watch post. Leave unset while testing: scheduled runs then write what they would have posted to the run's summary. |
@@ -239,6 +240,20 @@ lives only on cron-job.org; if it lapses, GitHub's own schedule still runs.
 GitHub pauses scheduled workflows in a public repository after 60 days without commits; re-enable it under
 Actions if that happens.
 
+### Submission posts
+
+The same runs look for your own open pull requests on runelite/plugin-hub (`hub_submission.py`). A new one that moves
+the `commit=` of a plugin in `plugins.json` is told once in the channel of `DEV_UPDATES_WEBHOOK_URL`: "📬 **<Plugin>
+<version> has been submitted for review!**", up to six short bullets Claude writes from the pull request's
+description, a thank-you if the description has one, and the link to the review. Nobody is pinged.
+
+- **Not told:** a new plugin, a takeover (`repository=` changes), a plugin not in `plugins.json`, later pushes to the
+  same pull request, and a draft, until it is marked ready for review.
+- **The first run** with the secret set takes what is open then as told. What was told is kept in the Actions cache;
+  if that is ever lost, the next run starts again the same way, so nothing is told twice.
+- If Claude fails, the post goes out without the bullets. If Discord fails, the next run sends the same text.
+- A manual run with `dry_run` ticked prints the post of every open update.
+
 ## Game watch
 
 For a map plugin: tells you in a Discord channel what a game update changed, so you can check it against your map.
@@ -364,6 +379,7 @@ billed as output); the run log prints the real token counts of every request.
 | Hub compliance | diff + changed files, ~10-30k tokens, high effort | $0.10-0.40 |
 | Deep stress test | whole `src/main/java`, ~50-150k tokens, high effort | $0.40-1.50 |
 | Release notes | commits + diff since the last release, medium effort | $0.15-0.80 |
+| Submission post | the pull request's description, ~1-2k tokens, medium effort | $0.01-0.05 |
 | Watcher with nothing new | Plugin Hub file and one GitHub API call per plugin | $0 |
 | Game watch | nothing to Claude | $0 |
 
@@ -373,8 +389,8 @@ and run it by hand with `pr_number`.
 
 ## Model
 
-Everything defaults to `claude-opus-5-5` and can be switched with the `model` input or the `CLAUDE_MODEL`
-variable.
+Everything defaults to `claude-opus-5-5`, except the submission posts, which use `claude-opus-5-6` (same price), and can be
+switched with the `model` input or the `CLAUDE_MODEL` variable.
 
 - Thinking is always on with Claude Opus 5.5; how much it thinks is set by effort: **high** for both PR audits,
   **medium** for release notes.

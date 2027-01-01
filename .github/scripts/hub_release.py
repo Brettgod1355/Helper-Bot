@@ -360,6 +360,17 @@ def render_discord_messages(notes: dict, plugin: Plugin, version: str) -> list[s
     return messages
 
 
+def send_to_webhook(webhook_url: str, payload: dict) -> None:
+    """One Discord message. A failed connection is reported by its kind only: the library's own text names the
+    webhook's address, which is its password, and the run's log is public."""
+    try:
+        response = requests.post(webhook_url, params={"wait": "true"}, json=payload, timeout=30)
+    except requests.RequestException as exc:
+        raise RuntimeError(f"Discord could not be reached ({type(exc).__name__})") from None
+    if response.status_code >= 300:
+        raise RuntimeError(f"Discord webhook returned {response.status_code}: {response.text[:300]}")
+
+
 def post_discord(webhook_url: str, messages: list[str], roles: list[str], release_url: str, title: str) -> None:
     for index, content in enumerate(messages):
         payload: dict = {
@@ -369,9 +380,7 @@ def post_discord(webhook_url: str, messages: list[str], roles: list[str], releas
         }
         if index == len(messages) - 1:
             payload["embeds"] = [{"title": title, "url": release_url, "color": 0x2B90D9}]
-        response = requests.post(webhook_url, params={"wait": "true"}, json=payload, timeout=30)
-        if response.status_code >= 300:
-            raise RuntimeError(f"Discord webhook returned {response.status_code}: {response.text[:300]}")
+        send_to_webhook(webhook_url, payload)
 
 
 def create_release(repo, tag: str, title: str, body: str, commit: str, tag_exists: bool):

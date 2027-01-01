@@ -62,3 +62,37 @@ jobs:
           RELEASE_TAGGER_NAME: ${{ vars.RELEASE_TAGGER_NAME }}
           RELEASE_TAGGER_EMAIL: ${{ vars.RELEASE_TAGGER_EMAIL }}
         run: python .github/scripts/hub_release.py
+
+      # The owner's own updates waiting for RuneLite's review, told once each in the dev updates channel. Its own
+      # step, after the releases: neither stops the other.
+      - name: Restore which submissions were told
+        if: ${{ !cancelled() }}
+        uses: actions/cache/restore@v4
+        with:
+          path: .hub-submissions
+          key: hub-submissions-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: hub-submissions-
+      - name: Note the state as restored
+        id: submissions_before
+        if: ${{ !cancelled() }}
+        run: echo "hash=${{ hashFiles('.hub-submissions/**') }}" >> "$GITHUB_OUTPUT"
+      - name: Tell about new submissions
+        if: ${{ !cancelled() }}
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DEV_UPDATES_WEBHOOK_URL: ${{ secrets.DEV_UPDATES_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          HUB_SUBMISSION_STATE: .hub-submissions/state.json
+          # as for the releases above
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && !inputs.as_scheduled && inputs.dry_run || !(github.event_name == 'workflow_dispatch' && !inputs.as_scheduled) && vars.HUB_WATCHER_LIVE != 'true' }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.as_scheduled }}
+          ONLY_PLUGIN: ${{ inputs.plugin }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || 'claude-opus-5-6' }}
+        run: python .github/scripts/hub_submission.py
+      - name: Remember which submissions were told
+        if: ${{ !cancelled() && hashFiles('.hub-submissions/**') != '' && hashFiles('.hub-submissions/**') != steps.submissions_before.outputs.hash }}
+        uses: actions/cache/save@v4
+        with:
+          path: .hub-submissions
+          key: hub-submissions-${{ github.run_id }}-${{ github.run_attempt }}
