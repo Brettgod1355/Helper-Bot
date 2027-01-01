@@ -245,7 +245,8 @@ Actions if that happens.
 The same runs look for your own open pull requests on runelite/plugin-hub (`hub_submission.py`). A new one that moves
 the `commit=` of a plugin in `plugins.json` is told once in the channel of `DEV_UPDATES_WEBHOOK_URL`: "📬 **<Plugin>
 <version> has been submitted for review!**", up to six short bullets Claude writes from the pull request's
-description, a thank-you if the description has one, and the link to the review. Nobody is pinged.
+description, a thank-you if the description has one, and the link to the review (without a preview card). Nobody is
+pinged.
 
 - **Not told:** a new plugin, a takeover (`repository=` changes), a plugin not in `plugins.json`, later pushes to the
   same pull request, and a draft, until it is marked ready for review.

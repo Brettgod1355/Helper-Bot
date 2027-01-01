@@ -143,7 +143,7 @@ def render(plugin: hub_release.Plugin, version: str | None, summary: dict, url: 
             parts.append("What's coming:\n" + "\n".join(f"- {b}" for b in bullets))
         if thanks:
             parts.append(thanks)
-        parts.append(f"Follow the review here: {url}")
+        parts.append(f"Follow the review here: <{url}>")  # the < > stops Discord adding a preview card
         text = "\n\n".join(parts)
         if len(text) <= hub_release.DISCORD_LIMIT:
             return text

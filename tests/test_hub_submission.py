@@ -91,7 +91,7 @@ def test_a_new_update_is_posted_once_in_the_owners_layout_and_pings_nobody(start
         "It's waiting on the RuneLite team now, and I'll post again once it's live on the Plugin Hub in <#42>\n\n"
         "What's coming:\n- **Pouches:** tells you to repair them\n\n"
         "Thanks to everyone who sent ideas!\n\n"
-        "Follow the review here: https://github.com/runelite/plugin-hub/pull/23700"), "allowed_mentions": {"parse": []}}]
+        "Follow the review here: <https://github.com/runelite/plugin-hub/pull/23700>"), "allowed_mentions": {"parse": []}}]
     started.run()
     assert len(started.sent) == 1 and len(started.asked) == 1
 
@@ -175,7 +175,7 @@ def test_one_failing_pull_request_does_not_stop_the_next(started):
 def test_the_post_always_fits_and_keeps_its_link():
     long = {"bullets": ["- **A:** " + "x" * 600] * 9, "thanks": "y" * 1900}
     text = hs.render(PLUGINS[0], None, long, "https://example.test/pull/1", "")
-    assert len(text) <= 2000 and text.endswith("https://example.test/pull/1")
+    assert len(text) <= 2000 and text.endswith("<https://example.test/pull/1>")
     assert text.startswith("📬 **An update to GOTR Autopilot has been submitted") and "<#" not in text
     short = hs.render(PLUGINS[0], "1.2", {"bullets": [f"- b{i}" for i in range(9)]}, "u", "")
     assert short.count("\n- b") == hs.MAX_BULLETS and "- - " not in short
