@@ -90,18 +90,18 @@ def test_github_identity_token_asks_for_the_anthropic_audience(monkeypatch, tmp_
 
 def test_thinking_budget_only_on_models_that_accept_it():
     assert common.thinking_params("claude-opus-4-6", 16000) == {"type": "enabled", "budget_tokens": 16000}
-    assert common.thinking_params("claude-opus-5-5", 16000) == {"type": "adaptive"}
+    assert common.thinking_params("claude-opus-5-6", 16000) == {"type": "adaptive"}
     assert common.thinking_params("claude-opus-4-6", None) is None
 
 
 def test_request_params_per_model():
-    p = common.request_params("claude-opus-5-5", "s", "u", max_tokens=100, effort="high", thinking_budget=16000)
+    p = common.request_params("claude-opus-5-6", "s", "u", max_tokens=100, effort="high", thinking_budget=16000)
     assert p["thinking"] == {"type": "adaptive"} and p["output_config"] == {"effort": "high"}
     assert p["betas"] == ["server-side-fallback-2026-07-01"] and p["fallbacks"] == "default"
     old = common.request_params("claude-opus-4-6", "s", "u", max_tokens=100, effort="high", thinking_budget=16000)
     assert old["thinking"]["budget_tokens"] == 16000
     assert "output_config" not in old and "fallbacks" not in old and "betas" not in old
-    assert common.DEFAULT_MODEL == "claude-opus-5-5"
+    assert common.DEFAULT_MODEL == "claude-opus-5-6"
 
 
 def test_answer_text_keeps_only_what_the_finishing_model_wrote():
@@ -1292,7 +1292,7 @@ def test_ask_claude_request_shape_and_streamed_answer(monkeypatch):
     assert body["system"] == "sys" and body["messages"] == [{"role": "user", "content": "user"}]
 
 
-def test_opus_5_5_request_uses_the_beta_endpoint_with_fallbacks(monkeypatch):
+def test_the_default_models_request_uses_the_beta_endpoint_with_fallbacks(monkeypatch):
     import anthropic
     import httpx2 as httpx
 
@@ -1303,7 +1303,7 @@ def test_opus_5_5_request_uses_the_beta_endpoint_with_fallbacks(monkeypatch):
         captured["beta"] = request.headers.get("anthropic-beta", "")
         events = [
             {"type": "message_start", "message": {"id": "msg_1", "type": "message", "role": "assistant",
-             "model": "claude-opus-5-5", "content": [], "stop_reason": None, "stop_sequence": None,
+             "model": "claude-opus-5-6", "content": [], "stop_reason": None, "stop_sequence": None,
              "usage": {"input_tokens": 10, "output_tokens": 0}}},
             {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
             {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": '{"ok": true}'}},
@@ -1322,7 +1322,7 @@ def test_opus_5_5_request_uses_the_beta_endpoint_with_fallbacks(monkeypatch):
     text = common.ask_claude("sys", "user", max_tokens=64000, effort="high", thinking_budget=16000)
     assert common.extract_json(text) == {"ok": True}
     body = captured["body"]
-    assert body["model"] == "claude-opus-5-5" and body["fallbacks"] == "default"
+    assert body["model"] == "claude-opus-5-6" and body["fallbacks"] == "default"
     assert body["thinking"] == {"type": "adaptive"} and body["output_config"] == {"effort": "high"}
     assert "server-side-fallback-2026-07-01" in captured["beta"]
     assert "betas" not in body
@@ -1347,7 +1347,7 @@ def test_federation_exchanges_a_fresh_github_token_then_calls_claude_with_it(mon
         seen["x-api-key"] = request.headers.get("x-api-key")
         events = [
             {"type": "message_start", "message": {"id": "msg_1", "type": "message", "role": "assistant",
-             "model": "claude-opus-5-5", "content": [], "stop_reason": None, "stop_sequence": None,
+             "model": "claude-opus-5-6", "content": [], "stop_reason": None, "stop_sequence": None,
              "usage": {"input_tokens": 10, "output_tokens": 0}}},
             {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
             {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "hi"}},
@@ -1408,9 +1408,9 @@ def test_auth_check_lists_models_with_the_federated_token(monkeypatch, tmp_path)
             return httpx.Response(200, json={"access_token": "sk-ant-oat01-test", "token_type": "Bearer",
                                              "expires_in": 600, "scope": "workspace:developer"})
         seen.update(path=request.url.path, method=request.method, authorization=request.headers.get("authorization"))
-        return httpx.Response(200, json={"data": [{"type": "model", "id": "claude-opus-5-5", "display_name": "Claude Opus 5.5",
+        return httpx.Response(200, json={"data": [{"type": "model", "id": "claude-opus-5-6", "display_name": "Claude Opus 5.6",
                                                    "created_at": "2026-01-01T00:00:00Z"}],
-                                         "has_more": False, "first_id": "claude-opus-5-5", "last_id": "claude-opus-5-5"})
+                                         "has_more": False, "first_id": "claude-opus-5-6", "last_id": "claude-opus-5-6"})
 
     transport = httpx.MockTransport(handler)
     real_client, real_credentials = anthropic.Anthropic, anthropic.WorkloadIdentityCredentials
@@ -1418,5 +1418,5 @@ def test_auth_check_lists_models_with_the_federated_token(monkeypatch, tmp_path)
     monkeypatch.setattr(anthropic, "WorkloadIdentityCredentials",
                         lambda **kw: real_credentials(http_client=httpx.Client(transport=transport), **kw))
 
-    assert auth_check.check() == ["claude-opus-5-5"]
+    assert auth_check.check() == ["claude-opus-5-6"]
     assert seen == {"path": "/v1/models", "method": "GET", "authorization": "Bearer sk-ant-oat01-test"}

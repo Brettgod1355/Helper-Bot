@@ -75,7 +75,7 @@ Add these under **Settings > Secrets and variables > Actions**.
 | `DEV_UPDATES_WEBHOOK_URL` | Secret | The webhook of the channel for "submitted for review" posts, made the same way in that channel. Without it there are no such posts. |
 | `HUB_WATCHER_LIVE` | Variable | `true` lets the **scheduled** watcher publish. Leave unset while testing: scheduled runs then only log that the pin moved and spend no Claude tokens. |
 | `RELEASE_TAGGER_NAME`, `RELEASE_TAGGER_EMAIL` | Variables | Optional. The tagger written into the annotated `v<version>` tag, e.g. your GitHub no-reply address. Without them GitHub uses the token's owner. |
-| `CLAUDE_MODEL` | Variable | Optional. Overrides the watcher's models (default `claude-opus-5-5` for releases, `claude-opus-5-6` for submission posts). |
+| `CLAUDE_MODEL` | Variable | Optional. Overrides the watcher's model (default `claude-opus-5-6`). |
 | `GAME_WATCH_WEBHOOK_URL` | Secret | The Discord webhook of the channel the game watch posts to, made the same way as the one above, in that channel. Without it nothing is posted. |
 | `GAME_WATCH_PING_USER_ID` | Variable | Optional. Your Discord user id (Settings > Advanced > Developer Mode, then right-click your name > Copy User ID). The first message of each game watch alert (an update, new wiki spawns, a failure) then starts with your mention and pings you; the picture messages after it do not. Without it nobody is pinged, and nobody else ever is. |
 | `GAME_WATCH_LIVE` | Variable | `true` lets the **scheduled** game watch post. Leave unset while testing: scheduled runs then write what they would have posted to the run's summary. |
@@ -114,7 +114,7 @@ From the PC, per repository:
 
 Inputs: `run_hub_compliance` (default true), `run_deep_stress_test` (default true), `run_token_count` (default
 true), `dry_run` (default true),
-plus `pr_number` (to re-run on a PR by hand), `model` (default `claude-opus-5-5`) and `helper_bot_ref`
+plus `pr_number` (to re-run on a PR by hand), `model` (default `claude-opus-5-6`) and `helper_bot_ref`
 (default `main`).
 
 - **Hub compliance:** sends the diff, `build.gradle`, `runelite-plugin.properties` and the full text of each
@@ -371,7 +371,7 @@ Claude through my federation rule, which accepts only repositories I own. To use
 
 ## Cost
 
-Rough figures at Claude Opus 5.5 prices ($4 per million input tokens, $20 per million output tokens; thinking is
+Rough figures at Claude Opus 5.6 prices ($4 per million input tokens, $20 per million output tokens; thinking is
 billed as output); the run log prints the real token counts of every request.
 
 | Run | Sends | Roughly |
@@ -389,10 +389,10 @@ and run it by hand with `pr_number`.
 
 ## Model
 
-Everything defaults to `claude-opus-5-5`, except the submission posts, which use `claude-opus-5-6` (same price), and can be
-switched with the `model` input or the `CLAUDE_MODEL` variable.
+Everything defaults to `claude-opus-5-6` (2027-01-01; `claude-opus-5-5` before, at the same price) and can be switched
+with the `model` input or the `CLAUDE_MODEL` variable.
 
-- Thinking is always on with Claude Opus 5.5; how much it thinks is set by effort: **high** for both PR audits,
+- Thinking is always on with Claude Opus 5.6; how much it thinks is set by effort: **high** for both PR audits,
   **medium** for release notes.
 - **Server-side fallback is on** (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`). If Claude's
   safety classifiers decline a request (an audit that hunts for bugs can occasionally trip one), the API re-runs it

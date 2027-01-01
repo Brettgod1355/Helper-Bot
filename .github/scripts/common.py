@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "claude-opus-5-6"
 
 # Models that still accept a fixed thinking budget. Newer models reject
 # {"type": "enabled", "budget_tokens": N} with a 400 and take adaptive thinking instead.
@@ -70,7 +70,7 @@ def request_params(model: str, system: str, user: str, *, max_tokens: int, effor
     if thinking is not None:
         params["thinking"] = thinking
     if model not in BUDGET_THINKING_MODELS:
-        # Thinking depth on current models; Claude Opus 5.5 defaults to "medium", so always say.
+        # Thinking depth on current models; Claude Opus 5.6 defaults to "medium", so always say.
         params["output_config"] = {"effort": effort}
     if model in FALLBACK_MODELS:
         params["betas"] = [FALLBACK_BETA]

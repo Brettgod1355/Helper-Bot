@@ -58,7 +58,7 @@ jobs:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && !inputs.as_scheduled && inputs.dry_run || !(github.event_name == 'workflow_dispatch' && !inputs.as_scheduled) && vars.HUB_WATCHER_LIVE != 'true' }}
           MANUAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.as_scheduled }}
           ONLY_PLUGIN: ${{ inputs.plugin }}
-          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || 'claude-opus-5-5' }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || 'claude-opus-5-6' }}
           RELEASE_TAGGER_NAME: ${{ vars.RELEASE_TAGGER_NAME }}
           RELEASE_TAGGER_EMAIL: ${{ vars.RELEASE_TAGGER_EMAIL }}
         run: python .github/scripts/hub_release.py
